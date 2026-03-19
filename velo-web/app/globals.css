@@ -1,0 +1,91 @@
+@import url('https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-prompt: 'Prompt', sans-serif;
+
+    /* Velo Design Tokens */
+    --background: 240 6% 5%; /* #0C0C0F */
+    --foreground: 0 0% 100%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 240 6% 5%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 6% 5%;
+
+    --primary: 100 62% 52%; /* #75D33B green */
+    --primary-foreground: 240 6% 5%;
+
+    --secondary: 213 100% 82%; /* #9EC8FF blue */
+    --secondary-foreground: 240 6% 5%;
+
+    --muted: 240 4% 16%;
+    --muted-foreground: 240 4% 56%;
+
+    --accent: 35 80% 52%; /* #E8A020 amber */
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 354 78% 56%; /* #E8354A red */
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 240 4% 20%;
+    --input: 240 4% 20%;
+    --ring: 100 62% 52%;
+
+    --radius: 1rem;
+
+    /* Custom Velo colors */
+    --positive: 100 62% 52%;
+    --negative: 354 78% 56%;
+    --signal-hold: 213 100% 82%;
+    --chart-bg: 240 6% 5%;
+    --chart-line: 0 0% 100%;
+    --chart-prediction: 100 62% 52%;
+    --wallet-accent: 35 80% 52%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-prompt antialiased;
+  }
+}
+
+@layer utilities {
+  .text-positive {
+    color: hsl(var(--positive));
+  }
+  .text-negative {
+    color: hsl(var(--negative));
+  }
+  .text-signal-hold {
+    color: hsl(var(--signal-hold));
+  }
+  .bg-positive {
+    background-color: hsl(var(--positive));
+  }
+  .bg-negative {
+    background-color: hsl(var(--negative));
+  }
+  .bg-signal-hold {
+    background-color: hsl(var(--signal-hold));
+  }
+  .card-shadow {
+    box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  }
+  .bg-wallet-accent {
+    background-color: hsl(var(--wallet-accent));
+  }
+  .text-wallet-accent {
+    color: hsl(var(--wallet-accent));
+  }
+}

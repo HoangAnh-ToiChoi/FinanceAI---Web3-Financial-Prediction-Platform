@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Bảng Điện FinanceAI</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.5/signalr.min.js"></script>
+    <style>body { font-family: monospace; background: #1e1e1e; color: #00ff00; padding: 20px; }</style>
+</head>
+<body>
+    <h2>Đài Phát Thanh Chứng Khoán FinanceAI 📡</h2>
+    <div id="messages"></div>
+
+    <script>
+        // Bắt sóng vào cái Hub cậu vừa tạo
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("http://localhost:5158/hubs/market") 
+            .build();
+
+        // Lắng nghe sự kiện "StockUpdate" từ Worker bắn ra
+        connection.on("StockUpdate", (data) => {
+            const msg = `[${new Date(data.ts).toLocaleTimeString()}] Ticker: ${data.ticker} | Giá: ${data.price} | Biến động: ${data.change}`;
+            const div = document.createElement("div");
+            div.textContent = msg;
+            document.getElementById("messages").prepend(div); // Nhét lên đầu
+        });
+
+        // Khởi động kết nối
+        connection.start().then(() => {
+            console.log("Đã kết nối thành công!");
+            // Đăng ký nghe 2 mã FPT và VCB
+            connection.invoke("SubscribeStock", ["FPT", "VCB"]);
+        }).catch(err => console.error(err));
+    </script>
+</body>
+</html>

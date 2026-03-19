@@ -1,0 +1,633 @@
+﻿TÀI LIỆU THIẾT KẾ KỸ THUẬT
+Technical Design Document
+FinanceAI × Web3 Platform
+Hệ thống Dự đoán Chứng khoán AI + Memecoin Tracker
+Môn học
+Lập trình Web
+Nhóm
+2 thành viên
+Thành viên A
+Dev A — Backend ASP.NET + Database + AI integration
+Thành viên B
+Dev B — Frontend React/Next.js + Web3
+Phiên bản
+v2.0 (Revised — ASP.NET Core Backend)
+Ngày cập nhật
+16/3/2026
+⚠️  Lưu ý: Tài liệu được cập nhật lại theo yêu cầu: Backend core sử dụng ASP.NET (C#), Frontend giữ nguyên React/Next.js
+1. Tổng Quan Dự Án
+1.1 Mục tiêu
+Xây dựng nền tảng web tích hợp toàn diện, kết hợp:
+Module AI dự đoán giá chứng khoán (VN + US) sử dụng mô hình LSTM/Transformer
+Module theo dõi Memecoin realtime thông qua kết nối ví Web3 (MetaMask, WalletConnect)
+Dashboard hợp nhất: quản lý danh mục, lợi nhuận, cảnh báo giá
+1.2 Thay đổi Tech Stack — Lý do chuyển sang ASP.NET Core
+Backend core được chuyển từ Node.js/Express sang ASP.NET Core (C#) theo yêu cầu kỹ thuật từ giảng viên hướng dẫn. Đây là quyết định đúng đắn vì:
+ASP.NET Core là framework enterprise-grade, được dạy chính thức trong chương trình CNTT — phù hợp để thể hiện năng lực chuyên môn trong đồ án
+C# có hệ thống type mạnh (strongly typed), giúp phát hiện lỗi sớm và viết code rõ ràng hơn trong dự án nhóm
+ASP.NET Core hỗ trợ sẵn Dependency Injection, Middleware pipeline, Swagger — không cần cài thêm nhiều thư viện như Node.js
+Entity Framework Core (EF Core) là ORM mạnh mẽ hơn Sequelize, hỗ trợ Code-First migrations và LINQ queries
+Python/FastAPI vẫn giữ nguyên cho AI/ML service vì Python là chuẩn ngành cho Machine Learning
+1.3 Phạm vi (Scope)
+IN SCOPE:
+Authentication & user management (JWT + Google OAuth)
+Stock chart với TradingView Lightweight Charts + AI prediction overlay
+Wallet connect → hiển thị token balance + P&L theo thời gian thực
+Cảnh báo giá (in-app + email) khi chạm ngưỡng tùy chỉnh
+Backtesting chiến lược đầu tư đơn giản
+OUT OF SCOPE:
+Giao dịch thực tế (buy/sell orders)
+Mobile native app
+High-frequency trading algorithms
+1.4 Phân chia vai trò nhóm 2 người
+Task / Module
+Assignee
+Tech & Notes
+Backend API (ASP.NET Core)
+Dev A
+Controllers, Services, Repository Pattern, JWT Auth
+AI/ML Service (Python/FastAPI)
+Dev A
+LSTM model, yfinance/VNSTOCK data, MLflow
+Database Design & EF Core
+Dev A
+PostgreSQL schema, Code-First Migration, Redis cache
+DevOps & Deployment
+Dev A
+Docker, Railway/Render, CI/CD GitHub Actions
+Frontend (Next.js 14)
+Dev B
+App Router, pages, layouts, dark mode
+UI Components & Design System
+Dev B
+Tailwind, shadcn/ui, responsive design
+TradingView Charts Integration
+Dev B
+Lightweight Charts, AI overlay, candlestick
+Web3 Integration
+Dev B
+wagmi, ethers.js, MetaMask, DexScreener API
+State Management & API calls
+Dev B
+Zustand, React Query, WebSocket client
+Testing & QA
+Cả hai
+Unit test BE (xUnit/NUnit), E2E (Playwright), manual QA
+Báo cáo & Thuyết trình
+Cả hai
+Slides, video demo, tài liệu kỹ thuật
+2. Kiến Trúc Hệ Thống
+2.1 Architecture Overview
+Hệ thống theo mô hình Layered Architecture + Microservices nhẹ, gồm 3 service chính:
+Layer
+Service
+Tech Stack
+Deploy
+Presentation
+Next.js Frontend
+Next.js 14, Tailwind, wagmi
+Vercel
+Business Logic ✅ CORE
+ASP.NET Core API
+C# .NET 8, Entity Framework Core, SignalR
+Railway
+AI/ML
+FastAPI Service
+Python, PyTorch, Celery
+Railway
+Data
+PostgreSQL + Redis
+EF Core (Code-First), StackExchange.Redis
+Railway
+External
+Third-party APIs
+yfinance, DexScreener, Moralis, Alchemy
+—
+2.2 Communication Flow
+Client → ASP.NET Core API: REST over HTTPS + SignalR (thay WebSocket thuần)
+ASP.NET Core API → FastAPI: Internal HTTP (Docker network) cho AI predictions
+FastAPI → Redis: Cache prediction results, TTL = 15 phút
+Celery Beat (Python): Cron job mỗi 15 phút fetch giá mới từ yfinance/DexScreener
+Web3 Flow: Client → wagmi/ethers.js → Alchemy RPC → EVM Blockchain
+2.3 ASP.NET Core — Cấu trúc Project (Clean Architecture)
+Project được tổ chức theo Clean Architecture pattern:
+Project Layer
+Nội dung
+FinanceAI.API
+Controllers, Middleware, Program.cs, Swagger config
+FinanceAI.Application
+DTOs, Interfaces, Services, MediatR Handlers, Validators
+FinanceAI.Domain
+Entities (User, Portfolio, Stock...), Domain Events, Enums
+FinanceAI.Infrastructure
+EF Core DbContext, Repositories, Redis, Email, External APIs
+2.4 Tech Stack Chi Tiết (Revised)
+Category
+Technology
+Version
+Purpose
+Frontend
+Next.js
+14.x (App Router)
+Framework chính, SSR/SSG
+Frontend
+TailwindCSS
+3.x
+Utility-first styling
+Frontend
+shadcn/ui
+latest
+Component library
+Frontend
+TradingView Charts
+4.x
+Biểu đồ chứng khoán pro-grade
+Frontend
+wagmi + viem
+2.x
+Web3 wallet connection
+Frontend
+Zustand + React Query
+4.x / 5.x
+State & server state management
+✅ Backend CORE
+ASP.NET Core
+.NET 8 LTS
+HTTP API Framework chính
+✅ Backend CORE
+Entity Framework Core
+8.x
+ORM Code-First, migrations
+✅ Backend CORE
+SignalR
+built-in .NET 8
+Realtime WebSocket (thay Socket.io)
+✅ Backend CORE
+MediatR
+12.x
+CQRS pattern, decoupled handlers
+✅ Backend CORE
+FluentValidation
+11.x
+Request validation thay Zod
+✅ Backend CORE
+StackExchange.Redis
+2.x
+Redis client cho .NET
+✅ Backend CORE
+Swashbuckle (Swagger)
+6.x
+API documentation tự động
+AI/ML
+FastAPI
+0.110+
+Python REST API framework (giữ nguyên)
+AI/ML
+PyTorch
+2.x
+Deep learning framework
+AI/ML
+Celery + Redis
+5.x
+Task queue & scheduler
+Database
+PostgreSQL
+16
+Relational database chính
+Database
+Redis
+7.x
+Cache + pub/sub
+Web3
+ethers.js + wagmi
+6.x / 2.x
+EVM interaction + wallet connect
+DevOps
+Docker Compose
+3.8
+Local dev environment
+DevOps
+GitHub Actions
+—
+CI/CD pipeline
+3. Database Design (EF Core Code-First)
+3.1 Entity Relationship Overview
+PostgreSQL là database chính, quản lý qua Entity Framework Core (Code-First migrations). Các quan hệ chính:
+User 1—N Portfolio, User 1—N WatchlistItem, User 1—N Alert
+Portfolio 1—N PortfolioHolding (cổ phiếu), Portfolio 1—N CryptoHolding (crypto/Web3)
+StockPrediction N—1 Stock (mỗi stock có nhiều prediction theo thời gian)
+Token (memecoin) độc lập, không FK vào Stock
+Với EF Core, các entity được định nghĩa bằng C# class và migrate tự động qua CLI: dotnet ef migrations add <Name>
+3.2 Entity Classes (C# Domain Models)
+3.2.1 Entity: User
+Property (C#)
+DB Column / Type
+Constraints
+Description
+Guid Id
+UUID / PK
+PK, auto-gen
+Primary key
+string Email
+VARCHAR(255)
+UNIQUE, NOT NULL
+Email đăng nhập
+string? PasswordHash
+VARCHAR(255)
+NULLABLE
+NULL nếu OAuth
+string FullName
+VARCHAR(100)
+NOT NULL
+Tên hiển thị
+string? AvatarUrl
+TEXT
+NULLABLE
+URL ảnh đại diện
+AuthProvider Provider
+ENUM
+DEFAULT Local
+'Local' | 'Google'
+bool IsVerified
+BOOLEAN
+DEFAULT false
+Email đã xác nhận
+DateTime CreatedAt
+TIMESTAMPTZ
+DEFAULT NOW()
+Thời điểm tạo
+3.2.2 Entity: Portfolio
+Property (C#)
+DB Column / Type
+Constraints
+Description
+Guid Id
+UUID / PK
+PK
+Primary key
+Guid UserId
+UUID / FK
+FK → Users.Id
+Chủ danh mục
+string Name
+VARCHAR(100)
+NOT NULL
+Tên danh mục
+string? Description
+TEXT
+NULLABLE
+Mô tả ngắn
+decimal TotalInvested
+DECIMAL(18,4)
+DEFAULT 0
+Tổng vốn đầu tư
+User User
+(Navigation)
+EF Core nav prop
+Navigation property
+3.2.3 Entity: StockPrediction (AI Output)
+Property (C#)
+DB Column / Type
+Constraints
+Description
+Guid Id
+UUID / PK
+PK
+Primary key
+string Ticker
+VARCHAR(20)
+FK → Stocks.Ticker
+Mã cổ phiếu
+DateTime PredictedFor
+DATE
+NOT NULL
+Ngày dự đoán (T+N)
+decimal PredictedPrice
+DECIMAL(18,4)
+NOT NULL
+Giá dự đoán
+decimal Confidence
+DECIMAL(5,4)
+NOT NULL
+Độ tin cậy [0.0 - 1.0]
+PredictionDirection Direction
+ENUM
+NOT NULL
+'UP' | 'DOWN' | 'NEUTRAL'
+string ModelVersion
+VARCHAR(50)
+NOT NULL
+Version model MLflow
+3.3 Redis Keys Convention (giữ nguyên)
+Key Pattern
+TTL
+Value
+stock:price:{ticker}
+15 min
+JSON { price, change, volume, ts }
+stock:prediction:{ticker}
+30 min
+JSON { predictions: [...], model_v }
+crypto:price:{contract}:{chain}
+30 sec
+JSON { priceUsd, liquidity, volume24h }
+session:{userId}
+7 days
+Refresh token + user metadata
+alert:check:queue
+—
+Redis List — alert IDs cần check
+signalr:room:{userId}
+—
+Pub/Sub channel cho SignalR Hub
+4. API Specification (ASP.NET Core Controllers)
+Base URL Production: https://api.financeai-web3.railway.app/api/v1
+Base URL AI Service: https://ai.financeai-web3.railway.app
+Tất cả endpoints (trừ Auth) yêu cầu header: Authorization: Bearer <access_token>
+Với ASP.NET Core, mỗi nhóm endpoint tương ứng 1 Controller class, ví dụ: AuthController, PortfolioController, StocksController...
+4.1 Authentication Endpoints (AuthController)
+Method
+Endpoint
+Auth
+Description
+POST
+/auth/register
+Public
+Đăng ký tài khoản mới với email/password
+POST
+/auth/login
+Public
+Đăng nhập, trả về access_token + refresh_token
+POST
+/auth/refresh
+Public
+Lấy access_token mới từ refresh_token
+POST
+/auth/logout
+Required
+Vô hiệu hóa refresh token
+GET
+/auth/google
+Public
+Redirect đến Google OAuth
+GET
+/auth/google/callback
+Public
+Callback xử lý Google OAuth
+POST
+/auth/forgot-password
+Public
+Gửi email reset mật khẩu
+POST
+/auth/reset-password
+Public
+Đặt lại mật khẩu với token
+4.2 Portfolio Endpoints (PortfolioController)
+Method
+Endpoint
+Description
+GET
+/portfolios
+Danh sách tất cả portfolios của user
+POST
+/portfolios
+Tạo portfolio mới
+GET
+/portfolios/{id}
+Chi tiết portfolio + tổng P&L realtime
+PATCH
+/portfolios/{id}
+Cập nhật tên/mô tả portfolio
+DELETE
+/portfolios/{id}
+Xóa portfolio (cascade holdings)
+GET
+/portfolios/{id}/holdings
+Danh sách cổ phiếu trong portfolio
+POST
+/portfolios/{id}/holdings
+Thêm cổ phiếu vào portfolio
+DELETE
+/portfolios/{id}/holdings/{hid}
+Xóa holding khỏi portfolio
+GET
+/portfolios/{id}/crypto
+Danh sách crypto holdings
+POST
+/portfolios/{id}/crypto
+Thêm crypto holding
+4.3 Stock Market Endpoints (StocksController)
+Method
+Endpoint
+Description
+GET
+/stocks/search
+Tìm kiếm cổ phiếu theo tên/mã (query: q, exchange)
+GET
+/stocks/{ticker}
+Metadata + giá hiện tại của cổ phiếu
+GET
+/stocks/{ticker}/history
+Lịch sử OHLCV (query: period, interval)
+GET
+/stocks/{ticker}/indicators
+Chỉ số kỹ thuật: RSI, MACD, BB
+GET
+/stocks/market/overview
+Tổng quan thị trường: VNIndex, HNXIndex
+GET
+/stocks/trending
+Top cổ phiếu giao dịch nhiều nhất hôm nay
+4.4 AI Prediction Endpoints (FastAPI — Python, giữ nguyên)
+Method
+Endpoint
+Description
+GET
+/predict/{ticker}
+Dự đoán giá 7 ngày tới, model LSTM
+GET
+/predict/{ticker}/30d
+Dự đoán giá 30 ngày tới
+GET
+/predict/{ticker}/accuracy
+Độ chính xác model trên dữ liệu backtest
+POST
+/predict/batch
+Dự đoán nhiều mã cùng lúc (max 10)
+GET
+/models/info
+Thông tin model: version, last trained, metrics
+POST
+/models/retrain
+Trigger retrain model thủ công (Admin only)
+4.5 SignalR Hubs (Realtime — thay thế Socket.io)
+ASP.NET Core dùng SignalR thay vì Socket.io. SignalR tự động fallback từ WebSocket → Long Polling → Server-Sent Events.
+Event / Method
+Direction
+Payload
+Description
+SubscribeStock(tickers[])
+Client→Server
+string[] tickers
+Subscribe cập nhật giá cổ phiếu
+SubscribeCrypto(addresses[])
+Client→Server
+string[] addresses, int chainId
+Subscribe giá token
+StockUpdate
+Server→Client
+{ ticker, price, change, ts }
+Giá mới của cổ phiếu
+CryptoUpdate
+Server→Client
+{ address, priceUsd, change24h }
+Giá mới của token
+AlertTriggered
+Server→Client
+{ alertId, asset, price, condition }
+Cảnh báo giá kích hoạt
+PortfolioPnlUpdate
+Server→Client
+{ portfolioId, totalPnl, pnlPct }
+Cập nhật P&L danh mục
+5. AI Module Design (Python/FastAPI — giữ nguyên)
+5.1 Data Pipeline
+Celery Beat chạy cron job mỗi 15 phút:
+Fetch OHLCV từ yfinance (US stocks) hoặc vnstock (VN stocks)
+Tính toán technical indicators: RSI(14), MACD(12,26,9), Bollinger Bands(20), EMA(9,21,50)
+Normalize dữ liệu với MinMaxScaler (window size = 60 ngày)
+Lưu vào Redis cache, TTL = 15 phút
+ASP.NET Core API gọi FastAPI qua HttpClient (internal Docker network)
+5.2 LSTM Model Architecture
+Layer
+Config
+Output Shape
+Input
+sequence_len=60, features=15
+(batch, 60, 15)
+LSTM Layer 1
+units=128, return_sequences=True
+(batch, 60, 128)
+Dropout 1
+rate=0.2
+(batch, 60, 128)
+LSTM Layer 2
+units=64, return_sequences=False
+(batch, 64)
+Dropout 2
+rate=0.2
+(batch, 64)
+Dense
+units=32, activation=relu
+(batch, 32)
+Output
+units=7 (7-day forecast)
+(batch, 7)
+5.3 Features (15 input features)
+Price: Open, High, Low, Close, Volume
+Momentum: RSI(14), MACD, MACD Signal, MACD Histogram
+Trend: EMA(9), EMA(21), EMA(50)
+Volatility: Bollinger Upper, Bollinger Lower, ATR(14)
+5.4 MLflow Tracking
+Mỗi lần train log: hyperparameters, metrics (MAE, RMSE, MAPE), artifacts
+Model được tag với ticker name và training date
+Production model được promote qua MLflow Model Registry
+FastAPI load model từ MLflow URI khi khởi động
+6. Security
+6.1 Authentication (ASP.NET Core Identity + JWT)
+Access token: JWT, HS256 hoặc RS256, TTL = 15 phút — cấu hình qua appsettings.json
+Refresh token: opaque string, lưu trong PostgreSQL, TTL = 7 ngày
+Password: BCrypt.Net với cost factor = 12
+Google OAuth: validate state parameter để chống CSRF (dùng ASP.NET Core OAuth middleware)
+[Authorize] attribute trên Controller/Action để bảo vệ endpoint
+6.2 API Security
+Rate limiting: dùng ASP.NET Core Rate Limiting middleware (.NET 7+) — 100 req/phút/user
+CORS: cấu hình trong Program.cs, chỉ cho phép origin từ frontend domain
+Security headers: thêm qua middleware (X-Frame-Options, HSTS, CSP)
+Input validation: FluentValidation cho mọi Request DTO
+SQL Injection: EF Core sử dụng parameterized queries tự động, không dùng raw SQL
+6.3 Web3 Security (giữ nguyên)
+Không bao giờ lưu private key của user — chỉ đọc public data từ address
+Validate wallet address format (checksum address EIP-55) trước khi query
+Dùng Alchemy RPC thay vì public RPC để tránh rate limit và MITM
+7. Deployment & DevOps
+7.1 Environment Variables
+Các biến môi trường quan trọng (không commit vào Git):
+Variable
+Giá trị / Mô tả
+ConnectionStrings__DefaultConnection
+postgresql://user:pass@host:5432/financeai
+ConnectionStrings__Redis
+redis://host:6379
+JwtSettings__Secret
+<random-256bit-string>
+JwtSettings__Issuer
+financeai-api
+Google__ClientId
+<oauth-client-id>
+Google__ClientSecret
+<oauth-client-secret>
+AlchemyApiKey
+<key>
+NEXT_PUBLIC_API_URL
+https://api.financeai-web3.railway.app
+7.2 Docker Compose (Local Dev)
+docker-compose.yml gồm 5 services:
+postgres: PostgreSQL 16 + persistent volume
+redis: Redis 7 alpine
+api: ASP.NET Core app (dotnet watch run, hot reload)
+ai: FastAPI + Celery worker (hot reload)
+celery-beat: Celery beat scheduler (cron jobs)
+7.3 CI/CD Pipeline (GitHub Actions)
+Trên mỗi push vào main branch:
+Bước 1: Run linters (dotnet format --verify-no-changes, Pylint) và type checks
+Bước 2: Run unit tests (xUnit/NUnit cho .NET, pytest cho Python)
+Bước 3: Build Docker images
+Bước 4: Auto-deploy lên Railway (backend ASP.NET + AI) và Vercel (frontend)
+8. Phụ Lục
+8.1 So sánh Node.js vs ASP.NET Core (Lý do chuyển đổi)
+Tiêu chí
+Node.js/Express (cũ)
+ASP.NET Core (mới)
+Type System
+JavaScript (dynamic)
+C# (strongly typed — ít bug hơn)
+ORM
+Sequelize (JS)
+Entity Framework Core (Code-First, migrations tốt hơn)
+Realtime
+Socket.io (external lib)
+SignalR (built-in, tích hợp sẵn)
+Validation
+Zod (external lib)
+FluentValidation (mature, enterprise)
+DI Container
+Không có sẵn, dùng thư viện
+Built-in DI (chuẩn Microsoft)
+Swagger/Docs
+swagger-jsdoc (manual)
+Swashbuckle (tự động từ XML comments)
+Học thuật
+Không nằm trong chương trình chính
+Được dạy trong chương trình CNTT VN
+8.2 Glossary
+Thuật ngữ
+Giải thích
+OHLCV
+Open, High, Low, Close, Volume — dữ liệu giá cổ phiếu theo phiên
+LSTM
+Long Short-Term Memory — loại mạng nơ-ron cho chuỗi thời gian
+EVM
+Ethereum Virtual Machine — môi trường chạy smart contract
+EF Core
+Entity Framework Core — ORM chính thức của Microsoft cho .NET
+SignalR
+Thư viện realtime built-in của ASP.NET Core, thay thế Socket.io
+MediatR
+Library implement CQRS pattern, tách Command/Query khỏi Controller
+P&L
+Profit & Loss — lợi nhuận và lỗ
+TTL
+Time To Live — thời gian sống của cache
+Memecoin
+Token crypto dựa trên meme văn hóa, thường biến động cao

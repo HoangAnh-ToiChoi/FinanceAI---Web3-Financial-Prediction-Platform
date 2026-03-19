@@ -1,0 +1,32 @@
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+python-dotenv==1.0.1
+
+# Data Providers
+alpha_vantage==1.1.2
+yfinance==0.2.42
+
+# ML/Deep Learning
+numpy==1.26.4
+pandas==2.2.2
+scikit-learn==1.5.2
+torch==2.5.1
+tensorflow==2.18.0
+
+# Data & Processing
+yfinance==0.2.42
+
+# API & Validation
+pydantic==2.9.2
+pydantic-settings==2.6.0
+
+# Utilities
+python-multipart==0.0.12
+joblib==1.4.2
+
+# Time Series Forecasting
+prophet==1.1.5
+
+# Documentation
+pytest==8.3.3
+httpx==0.27.2

@@ -1,0 +1,11 @@
+# Bỏ qua các thư mục nặng và file tạm
+node_modules/
+.next/
+
+# Bỏ qua file chứa biến môi trường (bảo mật)
+.env
+.env.local
+
+# Bỏ qua thư mục build của C# (nếu dự án có dùng .NET)
+bin/
+obj/
