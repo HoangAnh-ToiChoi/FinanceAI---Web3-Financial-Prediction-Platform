@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using FinanceAI.API.Controllers.v1;
 using FinanceAI.Application.DTOs.Holdings;
 using FinanceAI.Application.Interfaces;
@@ -23,8 +23,8 @@ public class HoldingsControllerTests
     [Fact]
     public async Task AddHolding_ReturnsCreated_WhenTypeIsStock()
     {
-        var userId = Guid.NewGuid();
-        var portfolioId = Guid.NewGuid();
+        var userId = Guid.NewGuid().ToString();
+        var portfolioId = Guid.NewGuid().ToString();
         SetAuthenticatedUser(userId);
 
         var request = new AddHoldingRequest
@@ -37,7 +37,7 @@ public class HoldingsControllerTests
 
         var response = new HoldingResponse
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.NewGuid().ToString(),
             AssetName = "AAPL",
             Quantity = 10m,
             AverageBuyPrice = 150m
@@ -59,14 +59,14 @@ public class HoldingsControllerTests
         objectResult.StatusCode.Should().Be(StatusCodes.Status201Created);
         objectResult.Value.Should().Be(response);
         _holdingsService.Verify(service => service.AddStockAsync(portfolioId, userId, It.IsAny<AddStockRequest>()), Times.Once);
-        _holdingsService.Verify(service => service.AddCryptoAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<AddCryptoRequest>()), Times.Never);
+        _holdingsService.Verify(service => service.AddCryptoAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AddCryptoRequest>()), Times.Never);
     }
 
     [Fact]
     public async Task AddHolding_ReturnsCreated_WhenTypeIsCrypto()
     {
-        var userId = Guid.NewGuid();
-        var portfolioId = Guid.NewGuid();
+        var userId = Guid.NewGuid().ToString();
+        var portfolioId = Guid.NewGuid().ToString();
         SetAuthenticatedUser(userId);
 
         var request = new AddHoldingRequest
@@ -79,7 +79,7 @@ public class HoldingsControllerTests
 
         var response = new HoldingResponse
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.NewGuid().ToString(),
             AssetName = "BTC",
             Quantity = 0.5m,
             AverageBuyPrice = 65000m
@@ -103,14 +103,14 @@ public class HoldingsControllerTests
         objectResult.StatusCode.Should().Be(StatusCodes.Status201Created);
         objectResult.Value.Should().Be(response);
         _holdingsService.Verify(service => service.AddCryptoAsync(portfolioId, userId, It.IsAny<AddCryptoRequest>()), Times.Once);
-        _holdingsService.Verify(service => service.AddStockAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<AddStockRequest>()), Times.Never);
+        _holdingsService.Verify(service => service.AddStockAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AddStockRequest>()), Times.Never);
     }
 
     [Fact]
     public async Task AddHolding_ReturnsBadRequest_WhenTypeIsInvalid()
     {
-        var userId = Guid.NewGuid();
-        var portfolioId = Guid.NewGuid();
+        var userId = Guid.NewGuid().ToString();
+        var portfolioId = Guid.NewGuid().ToString();
         SetAuthenticatedUser(userId);
 
         var request = new AddHoldingRequest
@@ -127,22 +127,22 @@ public class HoldingsControllerTests
         var problemDetails = badRequest.Value.Should().BeOfType<ProblemDetails>().Subject;
         badRequest.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
         problemDetails.Title.Should().Be("Invalid holding type.");
-        _holdingsService.Verify(service => service.AddStockAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<AddStockRequest>()), Times.Never);
-        _holdingsService.Verify(service => service.AddCryptoAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<AddCryptoRequest>()), Times.Never);
+        _holdingsService.Verify(service => service.AddStockAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AddStockRequest>()), Times.Never);
+        _holdingsService.Verify(service => service.AddCryptoAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AddCryptoRequest>()), Times.Never);
     }
 
     [Fact]
     public async Task GetAll_ReturnsOk_WhenUserOwnsPortfolio()
     {
-        var userId = Guid.NewGuid();
-        var portfolioId = Guid.NewGuid();
+        var userId = Guid.NewGuid().ToString();
+        var portfolioId = Guid.NewGuid().ToString();
         SetAuthenticatedUser(userId);
 
         IReadOnlyList<HoldingResponse> response =
         [
             new HoldingResponse
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.NewGuid().ToString(),
                 AssetName = "AAPL",
                 Quantity = 10m,
                 AverageBuyPrice = 150m
@@ -161,14 +161,14 @@ public class HoldingsControllerTests
         _holdingsService.Verify(service => service.GetPortfolioHoldingsAsync(portfolioId, userId), Times.Once);
     }
 
-    private void SetAuthenticatedUser(Guid userId)
+    private void SetAuthenticatedUser(string userId)
     {
         _controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(new ClaimsIdentity(
-                    [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
+                    [new Claim(ClaimTypes.NameIdentifier, userId)],
                     authenticationType: "Test"))
             }
         };

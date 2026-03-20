@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Cryptography;
 using System.Text;
 using FinanceAI.Domain.Entities;
@@ -23,7 +23,12 @@ public class JwtTokenGeneratorTests
         });
 
         var generator = new JwtTokenGenerator(options);
-        var user = new ApplicationUser("Test User", "user@example.com", 20);
+        var user = new User
+        {
+            Id = Guid.NewGuid().ToString(),
+            Email = "user@example.com",
+            Name = "Test User"
+        };
 
         var token = generator.GenerateToken(user);
 
@@ -51,7 +56,7 @@ public class JwtTokenGeneratorTests
 
         var jwt = (JwtSecurityToken)validatedToken;
         jwt.Header.Alg.Should().Be(SecurityAlgorithms.HmacSha256);
-        jwt.Claims.Should().Contain(c => c.Type == JwtRegisteredClaimNames.Sub && c.Value == user.Id.ToString());
+        jwt.Claims.Should().Contain(c => c.Type == JwtRegisteredClaimNames.Sub && c.Value == user.Id);
         jwt.Claims.Should().Contain(c => c.Type == JwtRegisteredClaimNames.Email && c.Value == user.Email);
         principal.Identity?.IsAuthenticated.Should().BeTrue();
     }

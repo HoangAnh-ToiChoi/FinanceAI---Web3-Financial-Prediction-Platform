@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Velo API Client - Modern fetch-based client for ASP.NET Core Backend
  * Uses native fetch API with better type safety
  */
@@ -105,7 +105,7 @@ async function fetchApi<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_URL}/api${endpoint}`;
-  
+
   const headers: HeadersInit = {
     'Content-Type': 'application/json',
     ...options.headers,
@@ -120,7 +120,6 @@ async function fetchApi<T>(
     headers,
   });
 
-  // Handle 401 - Try to refresh token
   if (response.status === 401 && refreshToken) {
     try {
       const refreshResponse = await fetch(`${API_URL}/api/auth/refresh`, {
@@ -132,17 +131,16 @@ async function fetchApi<T>(
       if (refreshResponse.ok) {
         const data: AuthResponse = await refreshResponse.json();
         setTokens(data.accessToken, data.refreshToken);
-        
-        // Retry original request
+
         (headers as Record<string, string>)['Authorization'] = `Bearer ${data.accessToken}`;
         const retryResponse = await fetch(url, { ...options, headers });
-        
+
         if (!retryResponse.ok) {
           const err = await retryResponse.json().catch(() => ({}));
           const msg = (err && typeof err === 'object' && (err as { error?: string }).error) || (err && typeof err === 'object' && (err as { message?: string }).message) || 'Request failed';
           throw new ApiError(retryResponse.status, msg);
         }
-        
+
         return retryResponse.json();
       }
     } catch {
@@ -169,7 +167,6 @@ async function fetchApi<T>(
 // Auth API
 // ============================================
 
-// Unwrap Node API format { success, data } to AuthResponse when present
 function normalizeAuthResponse(res: AuthResponse | { success?: boolean; data?: AuthResponse }): AuthResponse {
   if (res && typeof res === 'object' && 'data' in res && (res as { data?: AuthResponse }).data) {
     return (res as { data: AuthResponse }).data;
@@ -188,15 +185,15 @@ export const authApi = {
     return data;
   },
 
-  register: async (email: string, password: string, fullName: string, age: number): Promise<{ message: string }> => {
-    const payload = { FullName: fullName, Email: email, Password: password, Age: age };
+  register: async (email: string, password: string, fullName: string): Promise<{ message: string }> => {
+    const payload = { FullName: fullName, Email: email, Password: password };
     console.log('[Register] Payload to Backend:', JSON.stringify(payload, null, 2));
 
     const res = await fetchApi<{ message?: string; Message?: string }>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    
+
     return { message: res.message || res.Message || 'Registered successfully' };
   },
 

@@ -1,8 +1,8 @@
-﻿using FinanceAI.Domain.Entities;
+using FinanceAI.Domain.Entities;
 
 namespace FinanceAI.Application.Interfaces;
 
 public interface IJwtTokenGenerator
 {
-    string GenerateToken(ApplicationUser user);
+    string GenerateToken(User user);
 }

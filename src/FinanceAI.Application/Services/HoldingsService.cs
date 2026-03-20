@@ -1,4 +1,4 @@
-﻿using FinanceAI.Application.DTOs.Holdings;
+using FinanceAI.Application.DTOs.Holdings;
 using FinanceAI.Application.Interfaces;
 using FinanceAI.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -14,12 +14,12 @@ public sealed class HoldingsService : IHoldingsService
         _dbContext = dbContext;
     }
 
-    public Task<HoldingResponse> AddStockToPortfolioAsync(Guid portfolioId, Guid userId, AddStockRequest request)
+    public Task<HoldingResponse> AddStockToPortfolioAsync(string portfolioId, string userId, AddStockRequest request)
     {
         return AddStockAsync(portfolioId, userId, request);
     }
 
-    public async Task<HoldingResponse> AddStockAsync(Guid portfolioId, Guid userId, AddStockRequest request)
+    public async Task<HoldingResponse> AddStockAsync(string portfolioId, string userId, AddStockRequest request)
     {
         if (request is null)
         {
@@ -27,25 +27,28 @@ public sealed class HoldingsService : IHoldingsService
         }
 
         var portfolio = await GetOwnedPortfolioAsync(portfolioId, userId);
-        var holding = new PortfolioHolding(
-            portfolio.Id,
-            NormalizeRequired(request.Ticker),
-            request.Quantity,
-            request.AverageBuyPrice);
+        var holding = new Holding
+        {
+            PortfolioId = portfolio.Id,
+            Ticker = NormalizeRequired(request.Ticker),
+            Name = NormalizeRequired(request.Ticker),
+            Quantity = request.Quantity,
+            AvgPrice = request.AverageBuyPrice,
+            Type = "stock"
+        };
 
-        _dbContext.PortfolioHoldings.Add(holding);
-        portfolio.AddInvestment(request.Quantity * request.AverageBuyPrice);
+        portfolio.Holdings.Add(holding);
         await _dbContext.SaveChangesAsync();
 
-        return MapStockHolding(holding);
+        return MapHolding(holding);
     }
 
-    public Task<HoldingResponse> AddCryptoToPortfolioAsync(Guid portfolioId, Guid userId, AddCryptoRequest request)
+    public Task<HoldingResponse> AddCryptoToPortfolioAsync(string portfolioId, string userId, AddCryptoRequest request)
     {
         return AddCryptoAsync(portfolioId, userId, request);
     }
 
-    public async Task<HoldingResponse> AddCryptoAsync(Guid portfolioId, Guid userId, AddCryptoRequest request)
+    public async Task<HoldingResponse> AddCryptoAsync(string portfolioId, string userId, AddCryptoRequest request)
     {
         if (request is null)
         {
@@ -53,56 +56,46 @@ public sealed class HoldingsService : IHoldingsService
         }
 
         var portfolio = await GetOwnedPortfolioAsync(portfolioId, userId);
-        var holding = new CryptoHolding(
-            portfolio.Id,
-            NormalizeRequired(request.ContractAddress),
-            request.ChainId,
-            NormalizeRequired(request.Symbol),
-            request.Quantity,
-            request.AverageBuyPrice);
+        var holding = new Holding
+        {
+            PortfolioId = portfolio.Id,
+            Ticker = NormalizeRequired(request.Symbol),
+            Name = NormalizeRequired(request.Symbol),
+            Quantity = request.Quantity,
+            AvgPrice = request.AverageBuyPrice,
+            Type = "crypto"
+        };
 
-        _dbContext.CryptoHoldings.Add(holding);
-        portfolio.AddInvestment(request.Quantity * request.AverageBuyPrice);
+        portfolio.Holdings.Add(holding);
         await _dbContext.SaveChangesAsync();
 
-        return MapCryptoHolding(holding);
+        return MapHolding(holding);
     }
 
-    public async Task<IReadOnlyList<HoldingResponse>> GetPortfolioHoldingsAsync(Guid portfolioId, Guid userId)
+    public async Task<IReadOnlyList<HoldingResponse>> GetPortfolioHoldingsAsync(string portfolioId, string userId)
     {
-        await EnsureUserOwnsPortfolioAsync(portfolioId, userId);
-
-        var stockHoldings = await _dbContext.PortfolioHoldings
+        var portfolio = await _dbContext.Portfolios
+            .Include(p => p.Holdings)
             .AsNoTracking()
-            .Where(holding => holding.PortfolioId == portfolioId)
-            .Select(holding => new HoldingResponse
-            {
-                Id = holding.Id,
-                AssetName = holding.Ticker,
-                Quantity = holding.Quantity,
-                AverageBuyPrice = holding.AverageBuyPrice
-            })
-            .ToListAsync();
+            .SingleOrDefaultAsync(p => p.Id == portfolioId);
 
-        var cryptoHoldings = await _dbContext.CryptoHoldings
-            .AsNoTracking()
-            .Where(holding => holding.PortfolioId == portfolioId)
-            .Select(holding => new HoldingResponse
-            {
-                Id = holding.Id,
-                AssetName = holding.Symbol,
-                Quantity = holding.Quantity,
-                AverageBuyPrice = holding.AverageBuyPrice
-            })
-            .ToListAsync();
+        if (portfolio is null)
+        {
+            throw new KeyNotFoundException("Portfolio was not found.");
+        }
 
-        return stockHoldings
-            .Concat(cryptoHoldings)
+        if (portfolio.UserId != userId)
+        {
+            throw new UnauthorizedAccessException("You do not have access to this portfolio.");
+        }
+
+        return portfolio.Holdings
+            .Select(holding => MapHolding(holding))
             .OrderBy(holding => holding.AssetName)
             .ToList();
     }
 
-    private async Task<Portfolio> GetOwnedPortfolioAsync(Guid portfolioId, Guid userId)
+    private async Task<Portfolio> GetOwnedPortfolioAsync(string portfolioId, string userId)
     {
         var portfolio = await _dbContext.Portfolios
             .SingleOrDefaultAsync(existingPortfolio => existingPortfolio.Id == portfolioId);
@@ -120,35 +113,24 @@ public sealed class HoldingsService : IHoldingsService
         return portfolio;
     }
 
-    private async Task EnsureUserOwnsPortfolioAsync(Guid portfolioId, Guid userId)
+    private async Task EnsureUserOwnsPortfolioAsync(string portfolioId, string userId)
     {
         _ = await GetOwnedPortfolioAsync(portfolioId, userId);
     }
 
     private static string NormalizeRequired(string? value)
     {
-        return value?.Trim() ?? string.Empty;
+        return value?.Trim().ToUpperInvariant() ?? string.Empty;
     }
 
-    private static HoldingResponse MapStockHolding(PortfolioHolding holding)
+    private static HoldingResponse MapHolding(Holding holding)
     {
         return new HoldingResponse
         {
             Id = holding.Id,
             AssetName = holding.Ticker,
             Quantity = holding.Quantity,
-            AverageBuyPrice = holding.AverageBuyPrice
-        };
-    }
-
-    private static HoldingResponse MapCryptoHolding(CryptoHolding holding)
-    {
-        return new HoldingResponse
-        {
-            Id = holding.Id,
-            AssetName = holding.Symbol,
-            Quantity = holding.Quantity,
-            AverageBuyPrice = holding.AverageBuyPrice
+            AverageBuyPrice = holding.AvgPrice
         };
     }
 }

@@ -13,7 +13,7 @@ public class PortfolioServiceTests
     public async Task CreatePortfolioAsync_CreatesPortfolioAndReturnsResponseDto()
     {
         await using var dbContext = CreateDbContext();
-        var user = new ApplicationUser("Portfolio User", "portfolio.user@example.com", 28);
+        var user = new User { Id = Guid.NewGuid().ToString(), Name = "Portfolio User", Email = "portfolio.user@example.com" };
         dbContext.Users.Add(user);
         await dbContext.SaveChangesAsync();
 
@@ -38,7 +38,6 @@ public class PortfolioServiceTests
         savedPortfolio.UserId.Should().Be(user.Id);
         savedPortfolio.Name.Should().Be(response.Name);
         savedPortfolio.Description.Should().Be(response.Description);
-        savedPortfolio.TotalInvested.Should().Be(0m);
         savedPortfolio.CreatedAt.Should().Be(response.CreatedAt);
     }
 
@@ -46,14 +45,14 @@ public class PortfolioServiceTests
     public async Task GetUserPortfoliosAsync_ReturnsOnlyPortfoliosBelongingToRequestedUser()
     {
         await using var dbContext = CreateDbContext();
-        var user = new ApplicationUser("Primary User", "primary.user@example.com", 30);
-        var otherUser = new ApplicationUser("Other User", "other.user@example.com", 32);
+        var user = new User { Id = Guid.NewGuid().ToString(), Name = "Primary User", Email = "primary.user@example.com" };
+        var otherUser = new User { Id = Guid.NewGuid().ToString(), Name = "Other User", Email = "other.user@example.com" };
 
         dbContext.Users.AddRange(user, otherUser);
 
-        var userPortfolioOne = new Portfolio(user.Id, "Growth", "US equities");
-        var userPortfolioTwo = new Portfolio(user.Id, "Crypto", "Web3 positions");
-        var otherUserPortfolio = new Portfolio(otherUser.Id, "Hidden", "Should not be returned");
+        var userPortfolioOne = new Portfolio { Id = Guid.NewGuid().ToString(), UserId = user.Id, Name = "Growth", Description = "US equities" };
+        var userPortfolioTwo = new Portfolio { Id = Guid.NewGuid().ToString(), UserId = user.Id, Name = "Crypto", Description = "Web3 positions" };
+        var otherUserPortfolio = new Portfolio { Id = Guid.NewGuid().ToString(), UserId = otherUser.Id, Name = "Hidden", Description = "Should not be returned" };
 
         dbContext.Portfolios.AddRange(userPortfolioOne, userPortfolioTwo, otherUserPortfolio);
         await dbContext.SaveChangesAsync();

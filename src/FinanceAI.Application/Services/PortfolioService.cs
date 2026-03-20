@@ -14,14 +14,19 @@ public sealed class PortfolioService : IPortfolioService
         _dbContext = dbContext;
     }
 
-    public async Task<PortfolioResponse> CreatePortfolioAsync(Guid userId, CreatePortfolioRequest request)
+    public async Task<PortfolioResponse> CreatePortfolioAsync(string userId, CreatePortfolioRequest request)
     {
         if (request is null)
         {
             throw new ArgumentNullException(nameof(request));
         }
 
-        var portfolio = new Portfolio(userId, request.Name.Trim(), NormalizeDescription(request.Description));
+        var portfolio = new Portfolio 
+        {
+            UserId = userId,
+            Name = request.Name.Trim(),
+            Description = NormalizeDescription(request.Description)
+        };
 
         _dbContext.Portfolios.Add(portfolio);
         await _dbContext.SaveChangesAsync();
@@ -29,7 +34,7 @@ public sealed class PortfolioService : IPortfolioService
         return MapToResponse(portfolio);
     }
 
-    public async Task<IReadOnlyList<PortfolioResponse>> GetUserPortfoliosAsync(Guid userId)
+    public async Task<IReadOnlyList<PortfolioResponse>> GetUserPortfoliosAsync(string userId)
     {
         return await _dbContext.Portfolios
             .AsNoTracking()
@@ -40,7 +45,7 @@ public sealed class PortfolioService : IPortfolioService
                 Id = portfolio.Id,
                 Name = portfolio.Name,
                 Description = portfolio.Description,
-                TotalInvested = portfolio.TotalInvested,
+                TotalInvested = 0m,
                 CreatedAt = portfolio.CreatedAt
             })
             .ToListAsync();
@@ -58,7 +63,7 @@ public sealed class PortfolioService : IPortfolioService
             Id = portfolio.Id,
             Name = portfolio.Name,
             Description = portfolio.Description,
-            TotalInvested = portfolio.TotalInvested,
+            TotalInvested = 0m,
             CreatedAt = portfolio.CreatedAt
         };
     }

@@ -1,52 +1,60 @@
-using System.Linq;
 using FinanceAI.Application.DTOs.Auth;
 using FinanceAI.Application.Interfaces;
 using FinanceAI.Domain.Entities;
-using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace FinanceAI.Application.Services;
 
 public class AuthService : IAuthService
 {
-    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IApplicationDbContext _context;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
 
-    public AuthService(UserManager<ApplicationUser> userManager, IJwtTokenGenerator jwtTokenGenerator)
+    public AuthService(IApplicationDbContext context, IJwtTokenGenerator jwtTokenGenerator)
     {
-        _userManager = userManager;
+        _context = context;
         _jwtTokenGenerator = jwtTokenGenerator;
     }
 
     public async Task RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
-        _ = cancellationToken;
-
         if (request is null)
         {
             throw new ArgumentNullException(nameof(request));
         }
 
-        var user = new ApplicationUser(request.FullName, request.Email, request.Age);
-        var result = await _userManager.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
+        var existingUser = await _context.Users
+            .SingleOrDefaultAsync(user => user.Email == request.Email, cancellationToken);
+
+        if (existingUser is not null)
         {
-            var errorMessage = string.Join("; ", result.Errors.Select(error => error.Description));
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(errorMessage) ? "Registration failed." : errorMessage);
+            throw new InvalidOperationException("Email is already in use.");
         }
+
+        var user = new User
+        {
+            Email = request.Email,
+            Password = BCrypt.Net.BCrypt.HashPassword(request.Password),
+            Name = request.FullName,
+            Provider = "credentials"
+        };
+
+        await _context.Users.AddAsync(user, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<string> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
-        _ = cancellationToken;
+        var user = await _context.Users
+            .SingleOrDefaultAsync(entity => entity.Email == email, cancellationToken);
 
-        var user = await _userManager.FindByEmailAsync(email);
-        if (user is null)
+        if (user is null || string.IsNullOrWhiteSpace(user.Password))
         {
             throw new UnauthorizedAccessException("Invalid credentials.");
         }
 
-        var passwordValid = await _userManager.CheckPasswordAsync(user, password);
-        if (!passwordValid)
+        var isValid = BCrypt.Net.BCrypt.Verify(password, user.Password);
+        if (!isValid)
         {
             throw new UnauthorizedAccessException("Invalid credentials.");
         }

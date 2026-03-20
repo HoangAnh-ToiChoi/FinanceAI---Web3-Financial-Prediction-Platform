@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using FinanceAI.Application.DTOs.Portfolio;
 using FinanceAI.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -89,9 +89,9 @@ public sealed class PortfolioController : ControllerBase
         }
     }
 
-    private bool TryGetUserId(out Guid userId, out IActionResult? errorResult)
+    private bool TryGetUserId(out string userId, out IActionResult? errorResult)
     {
-        userId = Guid.Empty;
+        userId = string.Empty;
         errorResult = null;
 
         var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -106,17 +106,7 @@ public sealed class PortfolioController : ControllerBase
             return false;
         }
 
-        if (!Guid.TryParse(userIdValue, out userId))
-        {
-            errorResult = Unauthorized(new ProblemDetails
-            {
-                Title = "Unauthorized.",
-                Detail = "User identifier claim is invalid.",
-                Status = StatusCodes.Status401Unauthorized
-            });
-            return false;
-        }
-
+        userId = userIdValue;
         return true;
     }
 

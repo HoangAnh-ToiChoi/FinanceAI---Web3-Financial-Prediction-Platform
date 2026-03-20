@@ -1,0 +1,74 @@
+// Velo API - Prisma schema for Supabase PostgreSQL
+// https://supabase.com/dashboard/project/YOUR-PROJECT-REF
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String    @id @default(uuid())
+  email      String    @unique
+  password   String?   // Nullable cho OAuth users
+  name       String?
+  image      String?   // Avatar URL
+  provider   String?   // 'credentials', 'google', 'github', etc
+  providerId String?   // ID từ OAuth provider
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  portfolios Portfolio[]
+  alerts     Alert[]
+
+  @@index([provider, providerId])
+}
+
+model Portfolio {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  holdings Holding[]
+}
+
+model Holding {
+  id          String   @id @default(uuid())
+  portfolioId String
+  ticker      String
+  name        String
+  quantity    Decimal  @db.Decimal(15, 4)
+  avgPrice    Decimal  @db.Decimal(15, 4)
+  type        String   // 'stock' | 'crypto'
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId])
+}
+
+model Alert {
+  id          String    @id @default(uuid())
+  userId      String
+  ticker      String
+  condition   String    // 'above' | 'below'
+  targetPrice Decimal   @db.Decimal(15, 4)
+  enabled     Boolean   @default(true)
+  triggered   Boolean   @default(false)
+  triggeredAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([ticker, enabled])
+}

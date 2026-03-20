@@ -1,9 +1,10 @@
-﻿using FinanceAI.Application.Interfaces;
+﻿using FinanceAI.Application.DTOs.Auth;
+using FinanceAI.Application.Interfaces;
 using FinanceAI.Application.Services;
 using FinanceAI.Domain.Entities;
+using FinanceAI.Infrastructure.Persistence;
 using FluentAssertions;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace FinanceAI.Application.Tests;
@@ -13,14 +14,9 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_ThrowsUnauthorizedAccessException_WhenEmailNotFound()
     {
-        var userManagerMock = CreateUserManagerMock();
+        await using var context = CreateDbContext();
         var tokenGeneratorMock = new Mock<IJwtTokenGenerator>();
-
-        userManagerMock
-            .Setup(manager => manager.FindByEmailAsync("missing@example.com"))
-            .ReturnsAsync((ApplicationUser?)null);
-
-        var service = new AuthService(userManagerMock.Object, tokenGeneratorMock.Object);
+        var service = new AuthService(context, tokenGeneratorMock.Object);
 
         Func<Task> act = async () => await service.LoginAsync("missing@example.com", "password");
 
@@ -30,18 +26,19 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_ThrowsUnauthorizedAccessException_WhenPasswordInvalid()
     {
-        var userManagerMock = CreateUserManagerMock();
+        await using var context = CreateDbContext();
         var tokenGeneratorMock = new Mock<IJwtTokenGenerator>();
-        var user = new ApplicationUser("Test User", "user@example.com", 20);
 
-        userManagerMock
-            .Setup(manager => manager.FindByEmailAsync("user@example.com"))
-            .ReturnsAsync(user);
-        userManagerMock
-            .Setup(manager => manager.CheckPasswordAsync(user, "wrong-password"))
-            .ReturnsAsync(false);
+        context.Users.Add(new User
+        {
+            Email = "user@example.com",
+            Password = BCrypt.Net.BCrypt.HashPassword("correct-password"),
+            Name = "Test User",
+            Provider = "credentials"
+        });
+        await context.SaveChangesAsync();
 
-        var service = new AuthService(userManagerMock.Object, tokenGeneratorMock.Object);
+        var service = new AuthService(context, tokenGeneratorMock.Object);
 
         Func<Task> act = async () => await service.LoginAsync("user@example.com", "wrong-password");
 
@@ -51,39 +48,57 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_ReturnsToken_WhenCredentialsValid()
     {
-        var userManagerMock = CreateUserManagerMock();
+        await using var context = CreateDbContext();
         var tokenGeneratorMock = new Mock<IJwtTokenGenerator>();
-        var user = new ApplicationUser("Test User", "user@example.com", 20);
+        var user = new User
+        {
+            Email = "user@example.com",
+            Password = BCrypt.Net.BCrypt.HashPassword("correct-password"),
+            Name = "Test User",
+            Provider = "credentials"
+        };
 
-        userManagerMock
-            .Setup(manager => manager.FindByEmailAsync("user@example.com"))
-            .ReturnsAsync(user);
-        userManagerMock
-            .Setup(manager => manager.CheckPasswordAsync(user, "correct-password"))
-            .ReturnsAsync(true);
+        context.Users.Add(user);
+        await context.SaveChangesAsync();
+
         tokenGeneratorMock
-            .Setup(generator => generator.GenerateToken(user))
+            .Setup(generator => generator.GenerateToken(It.Is<User>(entity => entity.Email == user.Email)))
             .Returns("issued-token");
 
-        var service = new AuthService(userManagerMock.Object, tokenGeneratorMock.Object);
+        var service = new AuthService(context, tokenGeneratorMock.Object);
 
         var token = await service.LoginAsync("user@example.com", "correct-password");
 
         token.Should().Be("issued-token");
     }
 
-    private static Mock<UserManager<ApplicationUser>> CreateUserManagerMock()
+    [Fact]
+    public async Task RegisterAsync_PersistsUserWithHashedPassword()
     {
-        var store = new Mock<IUserStore<ApplicationUser>>();
-        return new Mock<UserManager<ApplicationUser>>(
-            store.Object,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            new Mock<ILogger<UserManager<ApplicationUser>>>().Object);
+        await using var context = CreateDbContext();
+        var tokenGeneratorMock = new Mock<IJwtTokenGenerator>();
+        var service = new AuthService(context, tokenGeneratorMock.Object);
+
+        await service.RegisterAsync(new RegisterRequest
+        {
+            FullName = "Test User",
+            Email = "user@example.com",
+            Password = "secret-password"
+        });
+
+        var savedUser = await context.Users.SingleAsync(user => user.Email == "user@example.com");
+        savedUser.Name.Should().Be("Test User");
+        savedUser.Provider.Should().Be("credentials");
+        savedUser.Password.Should().NotBeNullOrWhiteSpace();
+        BCrypt.Net.BCrypt.Verify("secret-password", savedUser.Password!).Should().BeTrue();
+    }
+
+    private static ApplicationDbContext CreateDbContext()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        return new ApplicationDbContext(options);
     }
 }

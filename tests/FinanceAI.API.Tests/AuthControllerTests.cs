@@ -1,4 +1,4 @@
-using FinanceAI.API.Controllers.v1;
+﻿using FinanceAI.API.Controllers.v1;
 using FinanceAI.Application.DTOs.Auth;
 using FinanceAI.Application.Interfaces;
 using FluentAssertions;
@@ -19,8 +19,6 @@ public class AuthControllerTests
         _controller = new AuthController(_authService.Object);
     }
 
-    // ── Register ────────────────────────────────────────────────
-
     [Fact]
     public async Task Register_ReturnsCreated_WhenRequestValid()
     {
@@ -28,8 +26,7 @@ public class AuthControllerTests
         {
             FullName = "Test User",
             Email = "user@example.com",
-            Password = "P@ssword1",
-            Age = 25
+            Password = "P@ssword1"
         };
 
         var result = await _controller.Register(request, CancellationToken.None);
@@ -59,8 +56,7 @@ public class AuthControllerTests
         {
             FullName = "Existing User",
             Email = "dup@example.com",
-            Password = "P@ssword1",
-            Age = 25
+            Password = "P@ssword1"
         };
 
         _authService
@@ -72,8 +68,6 @@ public class AuthControllerTests
         var badRequest = result.Should().BeOfType<BadRequestObjectResult>().Subject;
         badRequest.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
     }
-
-    // ── Login ───────────────────────────────────────────────────
 
     [Fact]
     public async Task Login_ReturnsOkWithToken_WhenCredentialsValid()

@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using FinanceAI.Application.DTOs.Holdings;
 using FinanceAI.Application.Interfaces;
 using FinanceAI.Domain.Exceptions;
@@ -26,7 +26,7 @@ public sealed class HoldingsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> AddHolding(
-        [FromRoute] Guid portfolioId,
+        [FromRoute] string portfolioId,
         [FromBody] AddHoldingRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -101,7 +101,7 @@ public sealed class HoldingsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAll(
-        [FromRoute] Guid portfolioId,
+        [FromRoute] string portfolioId,
         CancellationToken cancellationToken = default)
     {
         _ = cancellationToken;
@@ -126,9 +126,9 @@ public sealed class HoldingsController : ControllerBase
         }
     }
 
-    private bool TryGetUserId(out Guid userId, out IActionResult? errorResult)
+    private bool TryGetUserId(out string userId, out IActionResult? errorResult)
     {
-        userId = Guid.Empty;
+        userId = string.Empty;
         errorResult = null;
 
         var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -143,17 +143,7 @@ public sealed class HoldingsController : ControllerBase
             return false;
         }
 
-        if (!Guid.TryParse(userIdValue, out userId))
-        {
-            errorResult = Unauthorized(new ProblemDetails
-            {
-                Title = "Unauthorized.",
-                Detail = "User identifier claim is invalid.",
-                Status = StatusCodes.Status401Unauthorized
-            });
-            return false;
-        }
-
+        userId = userIdValue;
         return true;
     }
 

@@ -1,15 +1,13 @@
-﻿using System.Text;
+using System.Text;
 using FinanceAI.API.Hubs;
 using FinanceAI.API.Realtime;
 using FinanceAI.Application.Interfaces;
 using FinanceAI.Application.Services;
-using FinanceAI.Domain.Entities;
 using FinanceAI.Infrastructure.Authentication;
 using FinanceAI.Infrastructure.Persistence;
 using FinanceAI.Infrastructure.Services;
 using FinanceAI.Infrastructure.Workers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -23,16 +21,16 @@ var jwtAudience = jwtSection["Audience"];
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
 const string FrontendCorsPolicy = "FrontendApp";
 
-builder.Services.AddControllers().AddJsonOptions(options => 
-{ 
-    options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase; 
+builder.Services.AddControllers().AddJsonOptions(options =>
+{
+    options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
 });
 builder.Services.AddSignalR();
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "http://127.0.0.1:5500") // Thêm cổng 5500 vào đây!
+        policy.WithOrigins("http://localhost:3000", "http://127.0.0.1:5500")
                .AllowAnyHeader()
                .AllowAnyMethod()
                .AllowCredentials();
@@ -90,14 +88,6 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 
 builder.Services.AddScoped<IApplicationDbContext>(provider =>
     provider.GetRequiredService<ApplicationDbContext>());
-
-builder.Services.AddIdentityCore<ApplicationUser>(options =>
-    {
-        options.User.RequireUniqueEmail = true;
-    })
-    .AddRoles<IdentityRole<Guid>>()
-    .AddEntityFrameworkStores<ApplicationDbContext>()
-    .AddDefaultTokenProviders();
 
 var myJwtOptions = new JwtOptions
 {
