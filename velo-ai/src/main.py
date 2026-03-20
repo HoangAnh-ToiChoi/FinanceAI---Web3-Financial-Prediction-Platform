@@ -58,5 +58,9 @@ if __name__ == "__main__":
         "src.main:app",
         host=os.getenv("HOST", "0.0.0.0"),
         port=port,
+        
+        
+        
+        
         reload=os.getenv("DEBUG", "true").lower() == "true"
     )

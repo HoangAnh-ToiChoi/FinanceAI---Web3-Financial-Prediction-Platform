@@ -37,6 +37,10 @@ public class HoldingsServiceTests
         response.AssetName.Should().Be("AAPL");
         response.Quantity.Should().Be(10m);
         response.AverageBuyPrice.Should().Be(150m);
+        response.CurrentPrice.Should().Be(157.5m);
+        response.TotalValue.Should().Be(1575m);
+        response.PnlValue.Should().Be(75m);
+        response.PnlPercent.Should().Be(5.0m);
 
         savedHolding.PortfolioId.Should().Be(portfolio.Id);
         savedHolding.Ticker.Should().Be("AAPL");
@@ -72,6 +76,10 @@ public class HoldingsServiceTests
         response.AssetName.Should().Be("ETH");
         response.Quantity.Should().Be(2m);
         response.AverageBuyPrice.Should().Be(3500m);
+        response.CurrentPrice.Should().Be(3675m);
+        response.TotalValue.Should().Be(7350m);
+        response.PnlValue.Should().Be(350m);
+        response.PnlPercent.Should().Be(5.0m);
 
         savedHolding.PortfolioId.Should().Be(portfolio.Id);
         savedHolding.Ticker.Should().Be("ETH");
@@ -130,6 +138,18 @@ public class HoldingsServiceTests
         responses.Should().NotContain(response => response.AssetName == "TSLA");
         responses.Should().Contain(response => response.Quantity == 12m && response.AverageBuyPrice == 180m);
         responses.Should().Contain(response => response.Quantity == 3m && response.AverageBuyPrice == 500m);
+        responses.Should().Contain(response =>
+            response.AssetName == "AAPL" &&
+            response.CurrentPrice == 189m &&
+            response.TotalValue == 2268m &&
+            response.PnlValue == 108m &&
+            response.PnlPercent == 5.0m);
+        responses.Should().Contain(response =>
+            response.AssetName == "BNB" &&
+            response.CurrentPrice == 525m &&
+            response.TotalValue == 1575m &&
+            response.PnlValue == 75m &&
+            response.PnlPercent == 5.0m);
     }
 
     [Fact]
@@ -150,6 +170,50 @@ public class HoldingsServiceTests
         Func<Task> act = async () => await service.GetPortfolioHoldingsAsync(portfolio.Id, intruder.Id);
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task RemoveHoldingAsync_RemovesAllMatchingTickerRows_WhenUserOwnsPortfolio()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid().ToString(), Name = "Delete Owner", Email = "delete.owner@example.com" };
+        var portfolio = new Portfolio { Id = Guid.NewGuid().ToString(), UserId = user.Id, Name = "Delete Test", Description = "Delete positions" };
+        var firstHolding = new Holding { Id = Guid.NewGuid().ToString(), PortfolioId = portfolio.Id, Name = "AAPL", Quantity = 1m, AvgPrice = 100m, Type = "Stock", Ticker = "AAPL" };
+        var secondHolding = new Holding { Id = Guid.NewGuid().ToString(), PortfolioId = portfolio.Id, Name = "AAPL", Quantity = 2m, AvgPrice = 110m, Type = "Stock", Ticker = "AAPL" };
+        var remainingHolding = new Holding { Id = Guid.NewGuid().ToString(), PortfolioId = portfolio.Id, Name = "MSFT", Quantity = 3m, AvgPrice = 120m, Type = "Stock", Ticker = "MSFT" };
+
+        dbContext.Users.Add(user);
+        dbContext.Portfolios.Add(portfolio);
+        dbContext.Holdings.AddRange(firstHolding, secondHolding, remainingHolding);
+        await dbContext.SaveChangesAsync();
+
+        var service = new HoldingsService(dbContext);
+
+        var removed = await service.RemoveHoldingAsync(portfolio.Id, user.Id, " aapl ");
+
+        removed.Should().BeTrue();
+        dbContext.Holdings.Should().ContainSingle(holding => holding.Ticker == "MSFT");
+        dbContext.Holdings.Should().NotContain(holding => holding.Ticker == "AAPL");
+    }
+
+    [Fact]
+    public async Task RemoveHoldingAsync_ReturnsFalse_WhenTickerIsMissingInOwnedPortfolio()
+    {
+        await using var dbContext = CreateDbContext();
+        var user = new User { Id = Guid.NewGuid().ToString(), Name = "Delete Owner", Email = "delete.missing@example.com" };
+        var portfolio = new Portfolio { Id = Guid.NewGuid().ToString(), UserId = user.Id, Name = "Delete Missing", Description = "Delete positions" };
+
+        dbContext.Users.Add(user);
+        dbContext.Portfolios.Add(portfolio);
+        dbContext.Holdings.Add(new Holding { Id = Guid.NewGuid().ToString(), PortfolioId = portfolio.Id, Name = "MSFT", Quantity = 3m, AvgPrice = 120m, Type = "Stock", Ticker = "MSFT" });
+        await dbContext.SaveChangesAsync();
+
+        var service = new HoldingsService(dbContext);
+
+        var removed = await service.RemoveHoldingAsync(portfolio.Id, user.Id, "AAPL");
+
+        removed.Should().BeFalse();
+        dbContext.Holdings.Should().ContainSingle(holding => holding.Ticker == "MSFT");
     }
 
     private static ApplicationDbContext CreateDbContext()

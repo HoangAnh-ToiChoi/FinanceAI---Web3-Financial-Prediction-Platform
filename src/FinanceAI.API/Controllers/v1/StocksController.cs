@@ -9,10 +9,12 @@ namespace FinanceAI.API.Controllers.v1;
 public sealed class StocksController : ControllerBase
 {
     private readonly IStockMarketService _stockMarketService;
+    private readonly IAIService _aiService;
 
-    public StocksController(IStockMarketService stockMarketService)
+    public StocksController(IStockMarketService stockMarketService, IAIService aiService)
     {
         _stockMarketService = stockMarketService;
+        _aiService = aiService;
     }
 
     [HttpGet("{ticker}")]
@@ -63,6 +65,15 @@ public sealed class StocksController : ControllerBase
     {
         var trendingStocks = await _stockMarketService.GetTrendingStocksAsync();
         return Ok(trendingStocks);
+    }
+
+    [HttpGet("{ticker}/prediction")]
+    [HttpGet("/api/v1/stocks/{ticker}/prediction")]
+    [ProducesResponseType(typeof(PredictionResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPrediction([FromRoute] string ticker)
+    {
+        var prediction = await _aiService.GetStockPredictionAsync(ticker);
+        return Ok(prediction);
     }
 
     private BadRequestObjectResult CreateBadRequest(string title, string detail)

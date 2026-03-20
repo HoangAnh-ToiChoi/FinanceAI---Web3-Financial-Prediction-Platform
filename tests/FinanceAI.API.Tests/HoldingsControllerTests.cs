@@ -40,7 +40,11 @@ public class HoldingsControllerTests
             Id = Guid.NewGuid().ToString(),
             AssetName = "AAPL",
             Quantity = 10m,
-            AverageBuyPrice = 150m
+            AverageBuyPrice = 150m,
+            CurrentPrice = 157.5m,
+            TotalValue = 1575m,
+            PnlValue = 75m,
+            PnlPercent = 5.0m
         };
 
         _holdingsService
@@ -82,7 +86,11 @@ public class HoldingsControllerTests
             Id = Guid.NewGuid().ToString(),
             AssetName = "BTC",
             Quantity = 0.5m,
-            AverageBuyPrice = 65000m
+            AverageBuyPrice = 65000m,
+            CurrentPrice = 68250m,
+            TotalValue = 34125m,
+            PnlValue = 1625m,
+            PnlPercent = 5.0m
         };
 
         _holdingsService
@@ -145,7 +153,11 @@ public class HoldingsControllerTests
                 Id = Guid.NewGuid().ToString(),
                 AssetName = "AAPL",
                 Quantity = 10m,
-                AverageBuyPrice = 150m
+                AverageBuyPrice = 150m,
+                CurrentPrice = 157.5m,
+                TotalValue = 1575m,
+                PnlValue = 75m,
+                PnlPercent = 5.0m
             }
         ];
 
@@ -159,6 +171,42 @@ public class HoldingsControllerTests
         okResult.StatusCode.Should().Be(StatusCodes.Status200OK);
         okResult.Value.Should().BeSameAs(response);
         _holdingsService.Verify(service => service.GetPortfolioHoldingsAsync(portfolioId, userId), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteHolding_ReturnsNoContent_WhenRemovalSucceeds()
+    {
+        var userId = Guid.NewGuid().ToString();
+        var portfolioId = Guid.NewGuid().ToString();
+        SetAuthenticatedUser(userId);
+
+        _holdingsService
+            .Setup(service => service.RemoveHoldingAsync(portfolioId, userId, "AAPL"))
+            .ReturnsAsync(true);
+
+        var result = await _controller.DeleteHolding(portfolioId, "AAPL", CancellationToken.None);
+
+        var noContentResult = result.Should().BeOfType<NoContentResult>().Subject;
+        noContentResult.StatusCode.Should().Be(StatusCodes.Status204NoContent);
+        _holdingsService.Verify(service => service.RemoveHoldingAsync(portfolioId, userId, "AAPL"), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteHolding_ReturnsNotFound_WhenTickerDoesNotExist()
+    {
+        var userId = Guid.NewGuid().ToString();
+        var portfolioId = Guid.NewGuid().ToString();
+        SetAuthenticatedUser(userId);
+
+        _holdingsService
+            .Setup(service => service.RemoveHoldingAsync(portfolioId, userId, "AAPL"))
+            .ReturnsAsync(false);
+
+        var result = await _controller.DeleteHolding(portfolioId, "AAPL", CancellationToken.None);
+
+        var notFoundResult = result.Should().BeOfType<NotFoundObjectResult>().Subject;
+        notFoundResult.StatusCode.Should().Be(StatusCodes.Status404NotFound);
+        _holdingsService.Verify(service => service.RemoveHoldingAsync(portfolioId, userId, "AAPL"), Times.Once);
     }
 
     private void SetAuthenticatedUser(string userId)

@@ -95,6 +95,31 @@ public sealed class HoldingsService : IHoldingsService
             .ToList();
     }
 
+    public async Task<bool> RemoveHoldingAsync(string portfolioId, string userId, string ticker)
+    {
+        var portfolio = await GetOwnedPortfolioAsync(portfolioId, userId);
+        var normalizedTicker = NormalizeRequired(ticker);
+
+        if (string.IsNullOrWhiteSpace(normalizedTicker))
+        {
+            throw new ArgumentException("Ticker is required.", nameof(ticker));
+        }
+
+        var holdingsToRemove = await _dbContext.Holdings
+            .Where(holding => holding.PortfolioId == portfolio.Id && holding.Ticker == normalizedTicker)
+            .ToListAsync();
+
+        if (holdingsToRemove.Count == 0)
+        {
+            return false;
+        }
+
+        _dbContext.Holdings.RemoveRange(holdingsToRemove);
+        await _dbContext.SaveChangesAsync();
+
+        return true;
+    }
+
     private async Task<Portfolio> GetOwnedPortfolioAsync(string portfolioId, string userId)
     {
         var portfolio = await _dbContext.Portfolios
@@ -125,12 +150,20 @@ public sealed class HoldingsService : IHoldingsService
 
     private static HoldingResponse MapHolding(Holding holding)
     {
+        var currentPrice = holding.AvgPrice * 1.05m;
+        var totalValue = holding.Quantity * currentPrice;
+        var pnlValue = totalValue - (holding.Quantity * holding.AvgPrice);
+
         return new HoldingResponse
         {
             Id = holding.Id,
             AssetName = holding.Ticker,
             Quantity = holding.Quantity,
-            AverageBuyPrice = holding.AvgPrice
+            AverageBuyPrice = holding.AvgPrice,
+            CurrentPrice = currentPrice,
+            TotalValue = totalValue,
+            PnlValue = pnlValue,
+            PnlPercent = 5.0m
         };
     }
 }

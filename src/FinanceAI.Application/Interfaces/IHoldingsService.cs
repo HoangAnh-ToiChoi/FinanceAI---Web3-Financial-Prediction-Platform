@@ -9,4 +9,5 @@ public interface IHoldingsService
     Task<HoldingResponse> AddStockToPortfolioAsync(string portfolioId, string userId, AddStockRequest request);
     Task<HoldingResponse> AddCryptoToPortfolioAsync(string portfolioId, string userId, AddCryptoRequest request);
     Task<IReadOnlyList<HoldingResponse>> GetPortfolioHoldingsAsync(string portfolioId, string userId);
+    Task<bool> RemoveHoldingAsync(string portfolioId, string userId, string ticker);
 }

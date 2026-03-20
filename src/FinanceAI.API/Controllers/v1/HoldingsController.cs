@@ -126,6 +126,48 @@ public sealed class HoldingsController : ControllerBase
         }
     }
 
+    [HttpDelete("/api/v1/portfolios/{portfolioId}/holdings/{ticker}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteHolding(
+        [FromRoute] string portfolioId,
+        [FromRoute] string ticker,
+        CancellationToken cancellationToken = default)
+    {
+        _ = cancellationToken;
+
+        if (!TryGetUserId(out var userId, out var unauthorizedResult))
+        {
+            return unauthorizedResult!;
+        }
+
+        try
+        {
+            var removed = await _holdingsService.RemoveHoldingAsync(portfolioId, userId, ticker);
+            if (!removed)
+            {
+                return CreateNotFound("Holding not found.", $"Holding with ticker '{ticker}' was not found in this portfolio.");
+            }
+
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return CreateNotFound("Portfolio not found.", ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return CreateForbidden("Forbidden.", ex.Message);
+        }
+        catch (ArgumentException ex)
+        {
+            return CreateBadRequest("Invalid holding request.", ex.Message);
+        }
+    }
+
     private bool TryGetUserId(out string userId, out IActionResult? errorResult)
     {
         userId = string.Empty;

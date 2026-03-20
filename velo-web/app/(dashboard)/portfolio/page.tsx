@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -43,18 +44,28 @@ type PortfolioResponse = {
 
 type HoldingResponse = {
   id: string;
-  assetName: string;
+  ticker?: string | null;
+  name?: string | null;
+  assetName?: string | null;
   quantity: number;
-  averageBuyPrice: number;
+  avgPrice?: number | null;
+  averageBuyPrice?: number | null;
+  currentPrice?: number | null;
+  totalValue?: number | null;
+  pnlValue?: number | null;
+  pnlPercent?: number | null;
 };
 
 type HoldingRow = {
   id: string;
   ticker: string;
   name: string;
-  shares: number;
-  avgCost: number;
-  current: number;
+  quantity: number;
+  averageBuyPrice: number;
+  currentPrice: number;
+  totalValue: number;
+  pnlValue: number;
+  pnlPercent: number;
 };
 
 type AddHoldingFormState = {
@@ -78,7 +89,17 @@ function getApiUrl(): string {
     throw new Error('NEXT_PUBLIC_API_URL is not configured.');
   }
 
-  return apiUrl;
+  return apiUrl.replace(/\/+$/, '');
+}
+
+function requireRouteSegment(value: string | null | undefined, fieldName: string): string {
+  const trimmedValue = value?.trim();
+
+  if (!trimmedValue || trimmedValue.toLowerCase() === 'undefined' || trimmedValue.toLowerCase() === 'null') {
+    throw new Error(`Missing ${fieldName} for holdings request.`);
+  }
+
+  return trimmedValue;
 }
 
 async function parseApiError(response: Response): Promise<string> {
@@ -141,9 +162,15 @@ function buildDefaultPortfolioName(userId: string, userName?: string | null): st
 }
 
 function createAuthHeaders(accessToken: string, includeJson = false): HeadersInit {
+  const trimmedToken = accessToken.trim();
+
+  if (!trimmedToken) {
+    throw new Error('Missing access token for authenticated portfolio request.');
+  }
+
   return {
     ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
-    Authorization: `Bearer ${accessToken}`,
+    Authorization: `Bearer ${trimmedToken}`,
   };
 }
 
@@ -184,9 +211,20 @@ async function fetchPortfolioHoldings(
   accessToken: string,
   portfolioId: string,
 ): Promise<HoldingResponse[]> {
-  return fetchJson<HoldingResponse[]>(`${apiUrl}/api/holdings/${portfolioId}`, {
-    headers: createAuthHeaders(accessToken),
+  const headers = createAuthHeaders(accessToken);
+
+  console.log('[Portfolio] GET /api/holdings request', {
+    portfolioId,
+    hasAccessToken: Boolean(accessToken.trim()),
   });
+
+  const response = await fetchJson<HoldingResponse[]>(`${apiUrl}/api/holdings/${portfolioId}`, {
+    headers,
+  });
+
+  console.log('[Portfolio] GET /api/holdings response from C#', response);
+
+  return response;
 }
 
 async function createHolding(
@@ -207,6 +245,35 @@ async function createHolding(
   });
 }
 
+async function deleteHolding(accessToken: string, portfolioId: string, ticker: string): Promise<void> {
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5158';
+  const normalizedApiUrl = API_URL.replace(/\/+$/, '');
+  const normalizedPortfolioId = requireRouteSegment(portfolioId, 'portfolioId');
+  const normalizedTicker = requireRouteSegment(ticker, 'ticker');
+  const deleteUrl = `${normalizedApiUrl}/api/v1/portfolios/${encodeURIComponent(normalizedPortfolioId)}/holdings/${encodeURIComponent(normalizedTicker)}`;
+
+  console.log('[Portfolio] DELETE holdings request', {
+    url: deleteUrl,
+    apiUrl: normalizedApiUrl,
+    portfolioId: normalizedPortfolioId,
+    ticker: normalizedTicker,
+  });
+
+ const response = await fetch(
+      deleteUrl,
+      {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`
+        },
+      }
+    );
+
+  if (!response.ok) {
+    throw new Error(await parseApiError(response));
+  }
+}
+
 async function loadPortfolioData(
   apiUrl: string,
   accessToken: string,
@@ -223,14 +290,33 @@ async function loadPortfolioData(
 }
 
 function mapHoldingToRow(holding: HoldingResponse): HoldingRow {
+  const ticker = (holding.ticker ?? holding.assetName ?? '').trim().toUpperCase();
+  const name = (holding.name ?? holding.assetName ?? ticker).trim();
+
   return {
     id: holding.id,
-    ticker: holding.assetName,
-    name: holding.assetName,
-    shares: Number(holding.quantity),
-    avgCost: Number(holding.averageBuyPrice),
-    current: Number(holding.averageBuyPrice),
+    ticker: ticker || 'UNKNOWN',
+    name: name || ticker || 'Unknown asset',
+    quantity: toRequiredNumber(holding.quantity, 'quantity'),
+    averageBuyPrice: toRequiredNumber(holding.avgPrice ?? holding.averageBuyPrice, 'averageBuyPrice'),
+    currentPrice: toRequiredNumber(holding.currentPrice, 'currentPrice'),
+    totalValue: toRequiredNumber(holding.totalValue, 'totalValue'),
+    pnlValue: toRequiredNumber(holding.pnlValue, 'pnlValue'),
+    pnlPercent: toRequiredNumber(holding.pnlPercent, 'pnlPercent'),
   };
+}
+
+function toRequiredNumber(value: number | string | null | undefined, fieldName: string): number {
+  if (value === null || value === undefined) {
+    throw new Error(`Missing ${fieldName} in holdings response.`);
+  }
+
+  const parsedValue = Number(value);
+  if (!Number.isFinite(parsedValue)) {
+    throw new Error(`Invalid ${fieldName} in holdings response.`);
+  }
+
+  return parsedValue;
 }
 
 function formatCurrency(value: number): string {
@@ -240,11 +326,19 @@ function formatCurrency(value: number): string {
   })}`;
 }
 
+function formatPercent(value: number): string {
+  return `${value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}%`;
+}
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
 export default function PortfolioPage() {
+  const router = useRouter();
   const { data: session, status } = useSession();
   const sessionUser = session?.user as SessionUser | undefined;
   const accessToken = sessionUser?.accessToken;
@@ -256,14 +350,18 @@ export default function PortfolioPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingTicker, setDeletingTicker] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [formState, setFormState] = useState<AddHoldingFormState>(INITIAL_FORM_STATE);
 
   const isBootstrappingRef = useRef(false);
   const loadedUserIdRef = useRef<string | null>(null);
 
-  const totalValue = holdings.reduce((sum, holding) => sum + holding.shares * holding.current, 0);
-  const totalCost = holdings.reduce((sum, holding) => sum + holding.shares * holding.avgCost, 0);
+  const totalCost = holdings.reduce(
+    (sum, holding) => sum + holding.quantity * holding.averageBuyPrice,
+    0,
+  );
+  const totalValue = holdings.reduce((sum, holding) => sum + holding.totalValue, 0);
   const totalPnL = totalValue - totalCost;
   const pnlPercent = totalCost > 0 ? ((totalPnL / totalCost) * 100).toFixed(2) : '0.00';
 
@@ -351,21 +449,62 @@ export default function PortfolioPage() {
 
   async function resolvePortfolioId(currentAccessToken: string, currentUserId: string): Promise<string> {
     if (portfolioId) {
-      return portfolioId;
+      return requireRouteSegment(portfolioId, 'portfolioId');
     }
 
     const apiUrl = getApiUrl();
     const portfolio = await ensurePortfolioForUser(apiUrl, currentAccessToken, currentUserId, userName);
-    setPortfolioId(portfolio.id);
+    const resolvedPortfolioId = requireRouteSegment(portfolio.id, 'portfolioId');
+    setPortfolioId(resolvedPortfolioId);
 
-    return portfolio.id;
+    return resolvedPortfolioId;
   }
 
   async function reloadHoldings(currentAccessToken: string, currentPortfolioId: string) {
     const apiUrl = getApiUrl();
     const data = await fetchPortfolioHoldings(apiUrl, currentAccessToken, currentPortfolioId);
 
-    setHoldings(data.map(mapHoldingToRow));
+    const mappedHoldings = data.map(mapHoldingToRow);
+    console.log('[Portfolio] Mapped holdings rows', mappedHoldings);
+    setHoldings(mappedHoldings);
+  }
+
+  async function handleDelete(ticker: string) {
+    if (!accessToken || !userId) {
+      const message = 'Missing session data. Please sign in again.';
+      setErrorMessage(message);
+      toast.error(message);
+      return;
+    }
+
+    const normalizedTicker = ticker.trim().toUpperCase();
+    if (!normalizedTicker) {
+      toast.error('Ticker is required.');
+      return;
+    }
+
+    setDeletingTicker(normalizedTicker);
+    setErrorMessage(null);
+
+    try {
+      const currentPortfolioId = await resolvePortfolioId(accessToken, userId);
+
+      await deleteHolding(accessToken, currentPortfolioId, normalizedTicker);
+
+      console.log('[Portfolio] DELETE holding succeeded, reloading holdings', {
+        portfolioId: currentPortfolioId,
+        ticker: normalizedTicker,
+      });
+      await reloadHoldings(accessToken, currentPortfolioId);
+      router.refresh();
+      toast.success(`Removed ${normalizedTicker} from your portfolio.`);
+    } catch (error) {
+      const message = getErrorMessage(error, 'Failed to delete position.');
+      setErrorMessage(message);
+      toast.error(message);
+    } finally {
+      setDeletingTicker(null);
+    }
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -411,7 +550,12 @@ export default function PortfolioPage() {
         type: formState.type,
       });
 
+      console.log('[Portfolio] POST /api/holdings succeeded, reloading holdings', {
+        portfolioId: currentPortfolioId,
+        ticker,
+      });
       await reloadHoldings(accessToken, currentPortfolioId);
+      router.refresh();
 
       setFormState(INITIAL_FORM_STATE);
       setIsDialogOpen(false);
@@ -461,8 +605,8 @@ export default function PortfolioPage() {
           <div>
             <h3 className="font-prompt font-semibold text-card-foreground">Holdings</h3>
             <p className="text-xs text-card-foreground/50 mt-1">
-              Quotes are not returned by the holdings API yet, so current price and P&amp;L are
-              temporarily based on `avgPrice`.
+              Current price and P&amp;L are now populated from the backend holdings API. The
+              backend is currently simulating a 5% unrealized gain for testing.
             </p>
           </div>
 
@@ -523,11 +667,6 @@ export default function PortfolioPage() {
                 </tr>
               ) : (
                 holdings.map((holding) => {
-                  const value = holding.shares * holding.current;
-                  const cost = holding.shares * holding.avgCost;
-                  const pnl = value - cost;
-                  const rowPnlPercent = cost > 0 ? ((pnl / cost) * 100).toFixed(2) : '0.00';
-
                   return (
                     <tr key={holding.id} className="border-b border-card-foreground/5 last:border-0">
                       <td className="py-3 pr-4">
@@ -536,27 +675,32 @@ export default function PortfolioPage() {
                           <p className="text-xs text-card-foreground/50">{holding.name}</p>
                         </div>
                       </td>
-                      <td className="py-3 pr-4 text-card-foreground">{holding.shares}</td>
-                      <td className="py-3 pr-4 text-card-foreground">{formatCurrency(holding.avgCost)}</td>
-                      <td className="py-3 pr-4 text-card-foreground">{formatCurrency(holding.current)}</td>
-                      <td className="py-3 pr-4 text-card-foreground font-medium">{formatCurrency(value)}</td>
+                      <td className="py-3 pr-4 text-card-foreground">{holding.quantity}</td>
+                      <td className="py-3 pr-4 text-card-foreground">{formatCurrency(holding.averageBuyPrice)}</td>
+                      <td className="py-3 pr-4 text-card-foreground">{formatCurrency(holding.currentPrice)}</td>
+                      <td className="py-3 pr-4 text-card-foreground font-medium">{formatCurrency(holding.totalValue)}</td>
                       <td className="py-3 pr-4">
-                        <div className={pnl >= 0 ? 'text-positive' : 'text-negative'}>
+                        <div className={holding.pnlValue >= 0 ? 'text-positive' : 'text-negative'}>
                           <p className="font-medium">
-                            {pnl >= 0 ? '+' : ''}
-                            {formatCurrency(pnl)}
+                            {holding.pnlValue >= 0 ? '+' : ''}
+                            {formatCurrency(holding.pnlValue)}
                           </p>
-                          <p className="text-xs">({rowPnlPercent}%)</p>
+                          <p className="text-xs">({formatPercent(holding.pnlPercent)})</p>
                         </div>
                       </td>
                       <td className="py-3">
                         <button
                           type="button"
-                          disabled
-                          className="text-card-foreground/30 cursor-not-allowed"
-                          aria-label={`Delete ${holding.ticker} is not available yet`}
+                          onClick={() => void handleDelete(holding.ticker)}
+                          disabled={deletingTicker === holding.ticker || status !== 'authenticated'}
+                          className="text-negative transition-colors hover:text-negative/80 disabled:cursor-not-allowed disabled:text-card-foreground/30"
+                          aria-label={`Delete ${holding.ticker}`}
                         >
-                          <Trash2 size={16} />
+                          {deletingTicker === holding.ticker ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 size={16} />
+                          )}
                         </button>
                       </td>
                     </tr>

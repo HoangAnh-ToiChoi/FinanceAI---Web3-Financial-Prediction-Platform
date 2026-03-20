@@ -89,6 +89,13 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddScoped<IApplicationDbContext>(provider =>
     provider.GetRequiredService<ApplicationDbContext>());
 
+var aiServiceBaseUrl = builder.Configuration["AIService:BaseUrl"] ?? "http://localhost:8000";
+builder.Services.AddHttpClient("AIService", client =>
+{
+    client.BaseAddress = new Uri(aiServiceBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
 var myJwtOptions = new JwtOptions
 {
     SecretKey = jwtKey,
@@ -102,6 +109,7 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPortfolioService, PortfolioService>();
 builder.Services.AddScoped<IHoldingsService, HoldingsService>();
+builder.Services.AddScoped<IAIService, AIService>();
 builder.Services.AddScoped<IStockMarketService, MockStockMarketService>();
 builder.Services.AddSingleton<IMarketUpdateBroadcaster, SignalRMarketUpdateBroadcaster>();
 builder.Services.AddHostedService<MarketDataSimulatorWorker>();
@@ -123,3 +131,4 @@ app.MapControllers();
 app.MapHub<MarketHub>("/hubs/market");
 
 app.Run();
+

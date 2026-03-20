@@ -27,6 +27,28 @@ interface AISignalCardProps {
   className?: string;
 }
 
+interface StockPredictionResponse {
+  ticker: string;
+  predictions: number[];
+  dates: string[];
+  confidence: number;
+  modelType: string;
+  currentPrice: number;
+  technicalIndicators?: {
+    rsi?: number;
+    macd?: number;
+    macdSignal?: number;
+    bbUpper?: number;
+    bbLower?: number;
+    sma20?: number;
+    sma50?: number;
+    atr?: number;
+  };
+  timestamp: string;
+  direction?: string;
+  predictedPrice?: number;
+}
+
 const signalConfig = {
   buy: {
     label: 'MUA',
@@ -75,19 +97,61 @@ const riskConfig = {
   },
 };
 
-// Mock data for demo
-const mockSignalData: AISignalData = {
-  signal: 'buy',
-  confidence: 78,
-  riskLevel: 'medium',
-  indicators: {
-    rsi: 42.5,
-    macd: 'bullish',
-    trend: 'uptrend',
-  },
-  modelType: 'Ensemble',
-  lastUpdated: new Date().toISOString(),
-};
+function createNeutralSignalData(): AISignalData {
+  return {
+    signal: 'hold',
+    confidence: 0,
+    riskLevel: 'high',
+    indicators: {
+      rsi: 50,
+      macd: 'neutral',
+      trend: 'sideways',
+    },
+    modelType: 'Neutral fallback',
+    lastUpdated: new Date().toISOString(),
+  };
+}
+
+function mapPredictionToSignalData(result: StockPredictionResponse): AISignalData {
+  const currentPrice = Number(result.currentPrice ?? 0);
+  const predictedPrice = Number(
+    result.predictedPrice ?? result.predictions?.[result.predictions.length - 1] ?? currentPrice,
+  );
+  const normalizedConfidence = Math.max(0, Math.min(100, Math.round((result.confidence ?? 0) * 100)));
+  const technicalIndicators = result.technicalIndicators ?? {};
+
+  let signal: SignalType = 'hold';
+  const rawDirection = (result.direction ?? '').toLowerCase();
+  if (rawDirection === 'up') {
+    signal = 'buy';
+  } else if (rawDirection === 'down') {
+    signal = 'sell';
+  } else if (predictedPrice > currentPrice) {
+    signal = 'buy';
+  } else if (predictedPrice < currentPrice) {
+    signal = 'sell';
+  }
+
+  const riskLevel: RiskLevel =
+    normalizedConfidence >= 75 ? 'low' : normalizedConfidence >= 60 ? 'medium' : 'high';
+  const macd = Number(technicalIndicators.macd ?? 0);
+  const macdSignal = Number(technicalIndicators.macdSignal ?? 0);
+  const macdState = macd > macdSignal ? 'buy' : macd < macdSignal ? 'sell' : 'neutral';
+  const trend = signal === 'buy' ? 'uptrend' : signal === 'sell' ? 'downtrend' : 'sideways';
+
+  return {
+    signal,
+    confidence: normalizedConfidence,
+    riskLevel,
+    indicators: {
+      rsi: Number(technicalIndicators.rsi ?? 50),
+      macd: macdState,
+      trend,
+    },
+    modelType: result.modelType || 'C# AI Service',
+    lastUpdated: result.timestamp || new Date().toISOString(),
+  };
+}
 
 const AISignalCard: React.FC<AISignalCardProps> = ({
   ticker,
@@ -96,8 +160,13 @@ const AISignalCard: React.FC<AISignalCardProps> = ({
   onAddToWatchlist,
   className = '',
 }) => {
+  const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(!data);
-  const [signalData, setSignalData] = useState<AISignalData>(data || mockSignalData);
+  const [signalData, setSignalData] = useState<AISignalData>(data || createNeutralSignalData());
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (data) {
@@ -106,51 +175,37 @@ const AISignalCard: React.FC<AISignalCardProps> = ({
       return;
     }
 
-    // Fetch from API
     const fetchSignal = async () => {
       setLoading(true);
       try {
-        const API_URL = process.env.NEXT_PUBLIC_AI_API_URL || 'http://localhost:8000';
-        const response = await fetch(`${API_URL}/api/analysis/analyze`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ticker, model_type: 'ensemble', days: 30 }),
-        });
-
-        if (response.ok) {
-          const result = await response.json();
-          
-          // Parse API response to AISignalData
-          const summary = result.summary || {};
-          const signals = result.signals || {};
-          
-          const signal: SignalType = summary.recommendation || signals.overall || 'hold';
-          const confidence = Math.round((summary.signal_counts?.buy || 0) * 8 + 50);
-          const riskLevel: RiskLevel = 
-            confidence > 75 ? 'low' : confidence > 60 ? 'medium' : 'high';
-
-          setSignalData({
-            signal,
-            confidence: Math.min(95, Math.max(50, confidence)),
-            riskLevel,
-            indicators: {
-              rsi: result.technical_indicators?.momentum?.rsi || 50,
-              macd: signals.indicators?.macd?.signal || 'neutral',
-              trend: summary.trend || 'sideways',
-            },
-            modelType: result.predictions?.model_type || 'Ensemble',
-            lastUpdated: result.timestamp || new Date().toISOString(),
-          });
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+        if (!apiUrl) {
+          throw new Error('NEXT_PUBLIC_API_URL is not configured.');
         }
+
+        const response = await fetch(
+          `${apiUrl}/api/v1/stocks/${encodeURIComponent(ticker.toUpperCase())}/prediction`,
+          {
+            cache: 'no-store',
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error(`Prediction request failed with status ${response.status}`);
+        }
+
+        const result = (await response.json()) as StockPredictionResponse;
+        console.log('[AISignal] C# prediction response', result);
+        setSignalData(mapPredictionToSignalData(result));
       } catch (error) {
-        console.error('Failed to fetch AI signal:', error);
-        // Keep mock data on error
+        console.error('Failed to fetch AI signal from C# endpoint:', error);
+        setSignalData(createNeutralSignalData());
       } finally {
         setLoading(false);
       }
     };
 
-    fetchSignal();
+    void fetchSignal();
   }, [ticker, data]);
 
   const config = signalConfig[signalData.signal];
@@ -161,6 +216,10 @@ const AISignalCard: React.FC<AISignalCardProps> = ({
   const confidenceColor = 
     signalData.confidence >= 75 ? 'bg-green-500' :
     signalData.confidence >= 60 ? 'bg-yellow-500' : 'bg-red-500';
+  const lastUpdatedLabel =
+    mounted && !Number.isNaN(new Date(signalData.lastUpdated).getTime())
+      ? new Date(signalData.lastUpdated).toLocaleTimeString('vi-VN')
+      : '--:--:--';
 
   return (
     <div className={`bg-card rounded-xl p-6 card-shadow border ${config.borderColor} ${className}`}>
@@ -262,7 +321,7 @@ const AISignalCard: React.FC<AISignalCardProps> = ({
           <span className="font-medium">{riskInfo.label}</span>
         </div>
         <span className="text-xs opacity-70">
-          Cập nhật: {new Date(signalData.lastUpdated).toLocaleTimeString('vi-VN')}
+          Cập nhật: {lastUpdatedLabel}
         </span>
       </div>
 
@@ -305,3 +364,5 @@ const PlusIcon: React.FC<{ className?: string }> = ({ className }) => (
 );
 
 export default AISignalCard;
+
+
