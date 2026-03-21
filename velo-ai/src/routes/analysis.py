@@ -45,8 +45,19 @@ async def analyze_stock(request: AnalysisRequest):
         # Calculate all technical indicators
         df = TechnicalIndicators.calculate_indicators(df)
         
-        # Generate signals
-        signals = TechnicalIndicators.generate_signals(df)
+        # Generate signals via ML
+        raw_indicators = TechnicalIndicators.generate_signals(df)
+        
+        from src.models.rf_classifier import SignalClassifier
+        rf_model = SignalClassifier()
+        rf_model.prepare_data_and_train(df)
+        rf_result = rf_model.predict_today(df)
+        
+        signals = {
+            "overall": rf_result["signal"].lower(),
+            "confidence": rf_result["confidence"],
+            "indicators": raw_indicators
+        }
         
         # Get Fibonacci levels
         fibonacci = TechnicalIndicators.calculate_fibonacci_retracement(df['High'], df['Low'], df['Close'])
@@ -173,8 +184,8 @@ async def analyze_stock(request: AnalysisRequest):
 
         # Generate summary
         overall = signals.get('overall', 'hold')
-        buy_count = len(signals.get('buy_signals', []))
-        sell_count = len(signals.get('sell_signals', []))
+        buy_count = 1 if overall == 'buy' else 0
+        sell_count = 1 if overall == 'sell' else 0
         
         # Determine trend direction
         sma_20 = latest.get('SMA_20', current_price)

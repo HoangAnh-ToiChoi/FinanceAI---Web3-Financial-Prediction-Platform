@@ -438,115 +438,27 @@ class TechnicalIndicators:
 
     @staticmethod
     def generate_signals(df: pd.DataFrame) -> Dict[str, Any]:
-        """Generate buy/sell/hold signals based on multiple indicators"""
+        """Return raw indicator values to be processed by an external model"""
         if len(df) < 50:
             return {"error": "Insufficient data for signal generation"}
 
         latest = df.iloc[-1]
-        signals = {
-            "overall": "hold",
-            "buy_signals": [],
-            "sell_signals": [],
-            "indicators": {}
-        }
-
-        # RSI Signal
-        rsi = latest.get('RSI', 50)
-        signals["indicators"]["rsi"] = {"value": float(rsi), "signal": "neutral"}
-        if rsi < 30:
-            signals["buy_signals"].append("RSI oversold (<30)")
-            signals["indicators"]["rsi"]["signal"] = "buy"
-        elif rsi > 70:
-            signals["sell_signals"].append("RSI overbought (>70)")
-            signals["indicators"]["rsi"]["signal"] = "sell"
-
-        # MACD Signal
-        macd = latest.get('MACD', 0)
-        macd_signal = latest.get('MACD_signal', 0)
-        signals["indicators"]["macd"] = {"value": float(macd), "signal_line": float(macd_signal), "signal": "neutral"}
-        if macd > macd_signal and macd > 0:
-            signals["buy_signals"].append("MACD bullish crossover")
-            signals["indicators"]["macd"]["signal"] = "buy"
-        elif macd < macd_signal and macd < 0:
-            signals["sell_signals"].append("MACD bearish crossover")
-            signals["indicators"]["macd"]["signal"] = "sell"
-
-        # Bollinger Bands Signal
-        price = latest['Close']
-        bb_upper = latest.get('BB_upper', price)
-        bb_lower = latest.get('BB_lower', price)
-        signals["indicators"]["bb"] = {
-            "upper": float(bb_upper), "lower": float(bb_lower),
-            "position": float((price - bb_lower) / (bb_upper - bb_lower) * 100) if bb_upper != bb_lower else 50,
-            "signal": "neutral"
-        }
-        if price < bb_lower:
-            signals["buy_signals"].append("Price below lower Bollinger Band")
-            signals["indicators"]["bb"]["signal"] = "buy"
-        elif price > bb_upper:
-            signals["sell_signals"].append("Price above upper Bollinger Band")
-            signals["indicators"]["bb"]["signal"] = "sell"
-
-        # Stochastic Signal
-        stoch_k = latest.get('STOCH_K', 50)
-        stoch_d = latest.get('STOCH_D', 50)
-        signals["indicators"]["stochastic"] = {"k": float(stoch_k), "d": float(stoch_d), "signal": "neutral"}
-        if stoch_k < 20 and stoch_d < 20:
-            signals["buy_signals"].append("Stochastic oversold")
-            signals["indicators"]["stochastic"]["signal"] = "buy"
-        elif stoch_k > 80 and stoch_d > 80:
-            signals["sell_signals"].append("Stochastic overbought")
-            signals["indicators"]["stochastic"]["signal"] = "sell"
-
-        # Moving Average Signal
-        sma_20 = latest.get('SMA_20', price)
-        sma_50 = latest.get('SMA_50', price)
-        sma_200 = latest.get('SMA_200', price)
-        signals["indicators"]["ma"] = {
-            "sma_20": float(sma_20), "sma_50": float(sma_50), "sma_200": float(sma_200),
-            "trend": "bullish" if sma_20 > sma_50 else "bearish",
-            "signal": "neutral"
-        }
         
-        if price > sma_20 > sma_50:
-            signals["buy_signals"].append("Price above MA20 > MA50 (Bullish)")
-            signals["indicators"]["ma"]["signal"] = "buy"
-        elif price < sma_20 < sma_50:
-            signals["sell_signals"].append("Price below MA20 < MA50 (Bearish)")
-            signals["indicators"]["ma"]["signal"] = "sell"
-
-        # ADX Signal (Trend Strength)
-        adx = latest.get('ADX', 0)
-        signals["indicators"]["adx"] = {"value": float(adx), "signal": "neutral"}
-        if adx > 25:
-            signals["indicators"]["adx"]["signal"] = "strong_trend"
-            if sma_20 > sma_50:
-                signals["buy_signals"].append("Strong uptrend (ADX > 25)")
-            else:
-                signals["sell_signals"].append("Strong downtrend (ADX > 25)")
-
-        # MFI Signal
-        mfi = latest.get('MFI', 50)
-        signals["indicators"]["mfi"] = {"value": float(mfi), "signal": "neutral"}
-        if mfi < 20:
-            signals["buy_signals"].append("MFI oversold")
-            signals["indicators"]["mfi"]["signal"] = "buy"
-        elif mfi > 80:
-            signals["sell_signals"].append("MFI overbought")
-            signals["indicators"]["mfi"]["signal"] = "sell"
-
-        # Determine overall signal
-        buy_count = len(signals["buy_signals"])
-        sell_count = len(signals["sell_signals"])
-        
-        if buy_count > sell_count + 2:
-            signals["overall"] = "buy"
-        elif sell_count > buy_count + 2:
-            signals["overall"] = "sell"
-        else:
-            signals["overall"] = "hold"
-
-        return signals
+        return {
+            "rsi": float(latest.get('RSI', 50)),
+            "macd": float(latest.get('MACD', 0)),
+            "macd_signal": float(latest.get('MACD_signal', 0)),
+            "bb_upper": float(latest.get('BB_upper', latest['Close'])),
+            "bb_lower": float(latest.get('BB_lower', latest['Close'])),
+            "stoch_k": float(latest.get('STOCH_K', 50)),
+            "stoch_d": float(latest.get('STOCH_D', 50)),
+            "sma_20": float(latest.get('SMA_20', latest['Close'])),
+            "sma_50": float(latest.get('SMA_50', latest['Close'])),
+            "sma_200": float(latest.get('SMA_200', latest['Close'])),
+            "adx": float(latest.get('ADX', 0)),
+            "mfi": float(latest.get('MFI', 50)),
+            "current_price": float(latest['Close'])
+        }
 
     @staticmethod
     def fetch_stock_data(ticker: str, period: str = "2y") -> pd.DataFrame:
@@ -572,31 +484,5 @@ class TechnicalIndicators:
         except Exception:
             pass
         
-        # Final fallback: Generate mock data
-        print(f"Using mock data for {ticker}")
-        
-        import random
-        days = {"2y": 730, "1y": 365, "6mo": 180, "3mo": 90, "60d": 60, "30d": 30}.get(period, 60)
-        
-        end_date = pd.Timestamp.now()
-        dates = pd.date_range(end=end_date, periods=days, freq='D')
-        
-        base_price = random.uniform(50, 500)
-        
-        close_prices = [base_price]
-        for i in range(1, days):
-            change = random.normalvariate(0, 0.02)
-            new_price = close_prices[-1] * (1 + change)
-            close_prices.append(max(new_price, 1))
-        
-        df = pd.DataFrame({
-            'Open': [p * random.uniform(0.98, 1.02) for p in close_prices],
-            'High': [p * random.uniform(1.00, 1.05) for p in close_prices],
-            'Low': [p * random.uniform(0.95, 1.00) for p in close_prices],
-            'Close': close_prices,
-            'Volume': [int(random.uniform(1e6, 1e8)) for _ in close_prices]
-        }, index=dates)
-        
-        df.index.name = 'Date'
-        
-        return df
+        # Final fallback: Raise error if all providers fail
+        raise ValueError(f"Could not fetch real stock data for {ticker}. Please try again later.")

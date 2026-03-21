@@ -4,8 +4,8 @@ import numpy as np
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
 import time
-from alpha_vantage.foreignexchange import ForeignExchange
-from alpha_vantage.cryptocurrencies import CryptoCurrencies
+# from alpha_vantage.foreignexchange import ForeignExchange
+# from alpha_vantage.cryptocurrencies import CryptoCurrencies
 import logging
 
 logger = logging.getLogger(__name__)
@@ -299,8 +299,8 @@ class StockDataProvider:
         except Exception as e:
             logger.warning(f"yfinance fallback failed: {e}")
         
-        # Final fallback: generate realistic mock data
-        return self._generate_mock_data(symbol, period)
+        # Final fallback: Raise error instead of generating mock data
+        raise ValueError(f"Could not fetch real stock data for {symbol} using Alpha Vantage or yfinance. Please check your API key or network connection.")
     
     def get_realtime_quote(self, symbol: str) -> Dict[str, Any]:
         """Get real-time quote"""
@@ -323,35 +323,7 @@ class StockDataProvider:
         """Search for stocks"""
         return self.alpha_vantage.search_symbol(keyword)
     
-    def _generate_mock_data(self, symbol: str, period: str) -> pd.DataFrame:
-        """Generate realistic mock data as last resort"""
-        days_map = {'1mo': 30, '3mo': 90, '6mo': 180, '1y': 365, '2y': 730, '5y': 1825}
-        days = days_map.get(period, 365)
-        
-        end_date = datetime.now()
-        dates = pd.date_range(end=end_date, periods=days, freq='D')
-        
-        # Random base price based on symbol
-        np.random.seed(hash(symbol) % 2**32)
-        base_price = np.random.uniform(50, 500)
-        
-        # Generate realistic price movements
-        returns = np.random.normal(0.0005, 0.02, days)
-        close_prices = [base_price]
-        for r in returns[1:]:
-            close_prices.append(close_prices[-1] * (1 + r))
-        
-        # Generate OHLC
-        df = pd.DataFrame({
-            'Open': [p * np.random.uniform(0.98, 1.02) for p in close_prices],
-            'High': [p * np.random.uniform(1.00, 1.05) for p in close_prices],
-            'Low': [p * np.random.uniform(0.95, 1.00) for p in close_prices],
-            'Close': close_prices,
-            'Volume': [int(np.random.uniform(1e6, 1e8)) for _ in close_prices]
-        }, index=dates)
-        
-        df.index.name = 'Date'
-        return df
+
 
 
 # Singleton instance

@@ -67,6 +67,13 @@ async def predict_stock(request: PredictionRequest):
         # Get current price
         current_price = float(df['Close'].iloc[-1])
 
+        # Train RF model on-the-fly to get dynamic confidence
+        from src.models.rf_classifier import SignalClassifier
+        rf_model = SignalClassifier()
+        rf_model.prepare_data_and_train(df)
+        rf_result = rf_model.predict_today(df)
+        confidence = rf_result.get("confidence", 0.5)
+
         # Generate predictions
         if predictor.is_trained and hasattr(predictor, 'predict_future'):
             # Use trained model
@@ -74,7 +81,6 @@ async def predict_stock(request: PredictionRequest):
             scaled_sequence = predictor.feature_scaler.transform(last_sequence)
             scaled_predictions = predictor.predict_future(scaled_sequence, request.days)
             predictions = predictor.inverse_transform(scaled_predictions)
-            confidence = 0.80
         else:
             # Use statistical prediction
             predictions = []
@@ -90,7 +96,6 @@ async def predict_stock(request: PredictionRequest):
             dummy = np.zeros((len(predictions), predictor.feature_scaler.n_features_in_))
             dummy[:, 0] = predictions.flatten()
             predictions = predictor.feature_scaler.inverse_transform(dummy)[:, 0]
-            confidence = 0.60
 
         # Generate dates
         start_date = datetime.now()
@@ -160,11 +165,17 @@ async def predict_with_prophet(request: PredictionRequest):
             "atr": 0.0
         }
         
+        # Train RF model on-the-fly for confidence mapping
+        from src.models.rf_classifier import SignalClassifier
+        rf_model = SignalClassifier()
+        rf_model.prepare_data_and_train(df)
+        rf_result = rf_model.predict_today(df)
+        
         return PredictionResponse(
             ticker=request.ticker,
             predictions=forecast['predictions'],
             dates=forecast['dates'],
-            confidence=0.70,
+            confidence=rf_result.get("confidence", 0.5),
             model_type="prophet",
             current_price=current_price,
             technical_indicators=technical_indicators,
