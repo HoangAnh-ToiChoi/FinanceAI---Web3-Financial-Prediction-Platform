@@ -82,6 +82,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddMemoryCache();
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -91,6 +92,11 @@ builder.Services.AddScoped<IApplicationDbContext>(provider =>
 
 var aiServiceBaseUrl = builder.Configuration["AIService:BaseUrl"] ?? "http://localhost:8000";
 builder.Services.AddHttpClient("AIService", client =>
+{
+    client.BaseAddress = new Uri(aiServiceBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddHttpClient<MarketDataService>(client =>
 {
     client.BaseAddress = new Uri(aiServiceBaseUrl);
     client.Timeout = TimeSpan.FromSeconds(15);
@@ -131,4 +137,3 @@ app.MapControllers();
 app.MapHub<MarketHub>("/hubs/market");
 
 app.Run();
-

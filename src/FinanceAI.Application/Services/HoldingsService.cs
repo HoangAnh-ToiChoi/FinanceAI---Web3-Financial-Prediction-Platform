@@ -8,10 +8,12 @@ namespace FinanceAI.Application.Services;
 public sealed class HoldingsService : IHoldingsService
 {
     private readonly IApplicationDbContext _dbContext;
+    private readonly MarketDataService _marketDataService;
 
-    public HoldingsService(IApplicationDbContext dbContext)
+    public HoldingsService(IApplicationDbContext dbContext, MarketDataService marketDataService)
     {
         _dbContext = dbContext;
+        _marketDataService = marketDataService;
     }
 
     public Task<HoldingResponse> AddStockToPortfolioAsync(string portfolioId, string userId, AddStockRequest request)
@@ -40,7 +42,7 @@ public sealed class HoldingsService : IHoldingsService
         portfolio.Holdings.Add(holding);
         await _dbContext.SaveChangesAsync();
 
-        return MapHolding(holding);
+        return await MapHoldingAsync(holding);
     }
 
     public Task<HoldingResponse> AddCryptoToPortfolioAsync(string portfolioId, string userId, AddCryptoRequest request)
@@ -69,7 +71,7 @@ public sealed class HoldingsService : IHoldingsService
         portfolio.Holdings.Add(holding);
         await _dbContext.SaveChangesAsync();
 
-        return MapHolding(holding);
+        return await MapHoldingAsync(holding);
     }
 
     public async Task<IReadOnlyList<HoldingResponse>> GetPortfolioHoldingsAsync(string portfolioId, string userId)
@@ -89,10 +91,17 @@ public sealed class HoldingsService : IHoldingsService
             throw new UnauthorizedAccessException("You do not have access to this portfolio.");
         }
 
-        return portfolio.Holdings
-            .Select(holding => MapHolding(holding))
-            .OrderBy(holding => holding.AssetName)
+        var holdings = portfolio.Holdings
+            .OrderBy(holding => holding.Ticker)
             .ToList();
+
+        var responses = new List<HoldingResponse>(holdings.Count);
+        foreach (var holding in holdings)
+        {
+            responses.Add(await MapHoldingAsync(holding));
+        }
+
+        return responses;
     }
 
     public async Task<bool> RemoveHoldingAsync(string portfolioId, string userId, string ticker)
@@ -138,21 +147,14 @@ public sealed class HoldingsService : IHoldingsService
         return portfolio;
     }
 
-    private async Task EnsureUserOwnsPortfolioAsync(string portfolioId, string userId)
+    private async Task<HoldingResponse> MapHoldingAsync(Holding holding)
     {
-        _ = await GetOwnedPortfolioAsync(portfolioId, userId);
-    }
-
-    private static string NormalizeRequired(string? value)
-    {
-        return value?.Trim().ToUpperInvariant() ?? string.Empty;
-    }
-
-    private static HoldingResponse MapHolding(Holding holding)
-    {
-        var currentPrice = holding.AvgPrice * 1.05m;
-        var totalValue = holding.Quantity * currentPrice;
-        var pnlValue = totalValue - (holding.Quantity * holding.AvgPrice);
+        var currentPrice = await _marketDataService.GetRealTimePriceAsync(holding.Ticker);
+        var totalValue = currentPrice * holding.Quantity;
+        var pnlValue = (currentPrice - holding.AvgPrice) * holding.Quantity;
+        var pnlPercent = holding.AvgPrice == 0m
+            ? 0m
+            : decimal.Round(((currentPrice - holding.AvgPrice) / holding.AvgPrice) * 100m, 2);
 
         return new HoldingResponse
         {
@@ -163,7 +165,12 @@ public sealed class HoldingsService : IHoldingsService
             CurrentPrice = currentPrice,
             TotalValue = totalValue,
             PnlValue = pnlValue,
-            PnlPercent = 5.0m
+            PnlPercent = pnlPercent
         };
+    }
+
+    private static string NormalizeRequired(string? value)
+    {
+        return value?.Trim().ToUpperInvariant() ?? string.Empty;
     }
 }
